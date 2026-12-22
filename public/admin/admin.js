@@ -77,8 +77,8 @@ function showQueue() {
 
 function queueFiles(files) {
   if (caseSaving) return;
-  if (files.some(file => !file.size || file.size > 50*1024*1024 || !/\.(pdf|docx|txt)$/i.test(file.name)))
-    return alert("Her dosya en fazla 50 MB olmalı ve PDF, DOCX veya TXT biçiminde olmalıdır.");
+  if (files.some(file => !file.size || file.size > 150*1024*1024 || !/\.(pdf|docx|txt)$/i.test(file.name)))
+    return alert("Her dosya en fazla 150 MB olmalı ve PDF, DOCX veya TXT biçiminde olmalıdır.");
   queuedDocuments.push(...files);
   showQueue();
 }
@@ -194,10 +194,21 @@ async function uploadDocuments(caseId) {
   let skipped = 0;
   while (queuedDocuments.length) {
     const file = queuedDocuments[0];
-    documentStatus.textContent = "Yükleniyor: " + (total-queuedDocuments.length+1) + "/" + total + " · " + file.name;
-    const upload = await fetch(documentPath(caseId) + "?name=" + encodeURIComponent(file.name), {
-      method:"PUT", headers:{"Content-Type":"application/octet-stream", "If-Match": documentVersion}, body:file
-    }).catch(() => null);
+    const label = "Yükleniyor: " + (total-queuedDocuments.length+1) + "/" + total + " · " + file.name;
+    const step = 25 * 1024 * 1024;
+    const multipart = file.size > 2 * step;
+    const headers = {"Content-Type":"application/octet-stream", "If-Match": documentVersion};
+    let upload;
+    for (let start = 0; start < file.size; start += step) {
+      const end = Math.min(start + step, file.size);
+      documentStatus.textContent = label + (multipart ? " · %" + Math.floor(start/file.size*100) : "");
+      if (multipart) headers["Content-Range"] = "bytes " + start + "-" + (end-1) + "/" + file.size;
+      upload = await fetch(documentPath(caseId) + "?name=" + encodeURIComponent(file.name), {
+        method:"PUT", headers, body:multipart ? file.slice(start,end) : file
+      }).catch(() => null);
+      if (!multipart || upload?.status !== 202) break;
+      headers["X-Upload-Id"] = upload.headers.get("X-Upload-Id");
+    }
     const nextVersion = upload?.headers.get("X-Document-Version");
     if (!upload?.ok || !nextVersion) {
       await refreshDocuments(caseId);

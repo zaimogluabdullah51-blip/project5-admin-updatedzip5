@@ -11,6 +11,45 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE_PATH || "playwright");
 
+test("150 MiB case document: bounded uploads, ordered download and complete removal", async () => {
+  const files = new Map();
+  const ok = data => ({data});
+  const archive = indictmentStore({
+    listBuckets:()=>ok([{id:"davatakibi-indictments",public:false}]),
+    from:()=>({
+      list:()=>ok(files.has("cases/test.json") ? [{name:"test.json"}] : []),
+      upload:(key,data)=>{ files.set(key,new Blob([data])); return ok(true); },
+      download:key=>ok(files.get(key)),
+      remove:keys=>{ keys.forEach(key=>files.delete(key)); return ok(true); }
+    })
+  });
+  const step = 25*1024*1024;
+  const total = 6*step;
+  const send = (i,size,token)=>archive.putPart({id:"test"},"test.pdf",Buffer.alloc(step,i),"new",
+    "bytes "+(i*step)+"-"+((i+1)*step-1)+"/"+size,token);
+  assert.equal((await send(0,total+1)).status,413);
+  let result = await send(0,total);
+  assert.equal((await send(2,total,result.token)).status,409);
+  for (let i=1;i<6;i++) {
+    assert.equal(result.status,202);
+    assert.equal(await archive.get("test"),null);
+    result = await send(i,total,result.token);
+  }
+  assert.equal(result.status,204);
+  const {version,documents} = await archive.get("test");
+  assert.equal(documents[0].size,total);
+  let offset = 0;
+  for await (const chunk of await archive.get("test",true,version)) {
+    for (let i=0;i<chunk.length;i++) {
+      if (chunk[i] !== Math.floor((offset+i)/step)) assert.fail("Incorrect byte order");
+    }
+    offset += chunk.length;
+  }
+  assert.equal(offset,total);
+  await archive.removeDocument("test",documents[0].id,version);
+  assert.deepEqual([...files.keys()],["cases/test.json"]);
+});
+
 test("one admin login survives reload; signed-out access redirects", {timeout:30000}, async t => {
   const cwd = await mkdtemp(join(tmpdir(), "admin-session-"));
   const password = randomUUID();

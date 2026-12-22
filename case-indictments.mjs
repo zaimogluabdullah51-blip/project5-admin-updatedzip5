@@ -1,8 +1,13 @@
 import { StorageClient } from "@supabase/storage-js";
 import { createHash, randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 const bucket = "davatakibi-indictments";
 const maxSize = 50 * 1024 * 1024;
+const partSize = 25 * 1024 * 1024;
+const maxDocument = 150 * 1024 * 1024;
+const partsOf = doc => Array.from({length:doc.parts || 1}, (_, i) => i ? doc.file + "." + i : doc.file);
 const validId = /^[a-zA-Z0-9_-]{1,80}$/;
 
 async function value(operation) {
@@ -20,6 +25,12 @@ export function caseStorage(url, key) {
 }
 
 export function indictmentStore(client) {
+  const pending = new Map();
+  async function discard(job) {
+    pending.delete(job.id);
+    clearTimeout(job.timer);
+    await value(job.store.remove(partsOf(job)));
+  }
   async function open(create = false) {
     const buckets = await value(client.listBuckets());
     const found = buckets.find(b => b.id === bucket);
@@ -38,7 +49,8 @@ export function indictmentStore(client) {
     const entry = JSON.parse(await blob.text());
     // The first release stored a single file directly on the manifest.
     entry.documents ??= [{id:entry.version, name:entry.name, file:entry.file}];
-    if (entry.record.id !== id || !entry.documents.every(doc => doc.file.startsWith("documents/" + id + "/"))) throw Error("Case mismatch");
+    if (entry.record.id !== id || !entry.documents.every(doc => doc.file.startsWith("documents/" + id + "/") &&
+      (doc.parts === undefined || (Number.isInteger(doc.parts) && doc.parts >= 1 && doc.parts <= maxDocument/partSize)))) throw Error("Case mismatch");
     return entry;
   }
   return {
@@ -50,9 +62,66 @@ export function indictmentStore(client) {
       if (content) {
         const doc = !documentId && entry.documents.length === 1 ? entry.documents[0]
           : entry.documents.find(item => item.id === documentId);
-        return doc ? value(store.download(doc.file)) : null;
+        if (!doc) return null;
+        if (!doc.parts) return value(store.download(doc.file));
+        return Readable.from((async function* () {
+          for (const key of partsOf(doc)) {
+            const blob = await value(store.download(key));
+            yield* blob.stream();
+          }
+        })(), {objectMode:false});
       }
       return { documents:entry.documents.map(({id,name,size}) => ({id,name,size})), version:entry.version };
+    },
+    async putPart(record, name, data, previous, range, token) {
+      const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
+      if (!match) return {status:400};
+      const [start,end,total] = match.slice(1).map(Number);
+      if (total > maxDocument) return {status:413};
+      if (total <= maxSize || start >= total || end !== Math.min(start+partSize,total)-1 ||
+          data.length !== end-start+1) return {status:400};
+      let job = pending.get(token);
+      if (start === 0 && !token) {
+        const store = await open(true);
+        const old = await read(store,record.id);
+        if ((old?.version || "new") !== previous) return {status:409};
+        const id = randomUUID();
+        job = {id,store,name,total,previous,caseId:record.id,hash:createHash("sha256"),
+          file:"documents/" + record.id + "/" + id,parts:0};
+      }
+      if (!job || job.caseId !== record.id || job.previous !== previous || job.name !== name ||
+          job.total !== total || start !== job.parts*partSize) return {status:409};
+      clearTimeout(job.timer);
+      try {
+        const key = job.parts ? job.file + "." + job.parts : job.file;
+        job.parts++;
+        await value(job.store.upload(key,data,{contentType:"application/octet-stream",cacheControl:"0"}));
+        job.hash.update(data);
+        if (end+1 < total) {
+          pending.set(job.id,job);
+          job.timer = setTimeout(()=>discard(job).catch(()=>console.warn("Incomplete upload cleanup failed")), 900000);
+          job.timer.unref();
+          return {status:202,token:job.id};
+        }
+        pending.delete(job.id);
+        // Recheck the manifest after the last part, before publishing the document.
+        const old = await read(job.store,record.id);
+        const digest = job.hash.digest("hex");
+        const documents = old?.documents || [];
+        if ((old?.version || "new") !== previous || documents.some(doc=>doc.digest === digest)) {
+          await discard(job);
+          return old?.version === previous ? {status:204,version:previous} : {status:409};
+        }
+        documents.push({id:job.id,name,file:job.file,parts:job.parts,digest,size:total});
+        const manifest = Buffer.from(JSON.stringify({record,documents,version:job.id}));
+        await value(job.store.upload(path(record.id),manifest,{contentType:"application/json",upsert:!!old,cacheControl:"0"}));
+        return {status:204,version:job.id};
+      } catch (error) {
+        // A timed-out manifest write may have succeeded. Never remove published parts.
+        if (end+1 < total || !(await read(job.store,record.id))?.documents.some(doc=>doc.id === job.id))
+          await discard(job);
+        throw error;
+      }
     },
     async put(record, name, data, previous) {
       const store = await open(true);
@@ -82,7 +151,7 @@ export function indictmentStore(client) {
       // Keep the case snapshot even after the final attachment is removed.
       await write({record:entry.record, version, documents:entry.documents.filter(doc=>doc !== target)});
       try {
-        await value(store.remove([target.file]));
+        await value(store.remove(partsOf(target)));
       } catch (error) {
         await write(entry);
         throw error;
@@ -92,7 +161,7 @@ export function indictmentStore(client) {
     async remove(id) {
       const store = await open();
       const entry = await read(store, id);
-      if (entry) await value(store.remove([...entry.documents.map(doc => doc.file), path(id)]));
+      if (entry) await value(store.remove([...entry.documents.flatMap(partsOf), path(id)]));
     },
     async restore(existing, insert) {
       const store = await open();
@@ -131,8 +200,8 @@ export function registerIndictments(app, express, auth, storage, findCase) {
       if (!result) return content ? res.sendStatus(404) : res.json(null);
       if (!content) return res.json(result);
       res.set("X-Content-Type-Options","nosniff").attachment("indictment.bin");
-      res.send(Buffer.from(await result.arrayBuffer()));
-    } catch { res.sendStatus(503); }
+      await pipeline(result instanceof Blob ? result.stream() : result,res);
+    } catch { if (!res.headersSent && !res.destroyed) res.sendStatus(503); }
   });
   app.delete(route + "/:documentId", async (req,res) => {
     const {id, documentId} = req.params;
@@ -154,6 +223,13 @@ export function registerIndictments(app, express, auth, storage, findCase) {
     if (writing.has(id)) return res.sendStatus(409);
     writing.add(id);
     try {
+      if (req.get("Content-Range")) {
+        const part = await storage.putPart(res.locals.record,name,req.body,req.get("If-Match"),
+          req.get("Content-Range"),req.get("X-Upload-Id"));
+        if (part.token) res.set("X-Upload-Id",part.token);
+        if (part.version) res.set("X-Document-Version",part.version);
+        return res.sendStatus(part.status);
+      }
       const version = await storage.put(res.locals.record, name, req.body, req.get("If-Match"));
       if (!version) return res.sendStatus(409);
       res.set("X-Document-Version", version).sendStatus(204);
