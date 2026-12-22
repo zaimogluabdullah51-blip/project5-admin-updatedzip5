@@ -11,7 +11,7 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     page.setDefaultTimeout(4000);
     await page.route("**/*", route => {
       const file = new URL(route.request().url()).pathname.split("/").pop();
-      if (!["index.html", "notebook-prompts.mjs", "defense.mjs"].includes(file)) return route.abort();
+      if (!["index.html", "notebook-prompts.mjs", "defense.mjs", "analysis-text.mjs"].includes(file)) return route.abort();
       const body = readFileSync(new URL("../public/admin/" + file, import.meta.url), "utf8");
       return route.fulfill({ body, contentType: file.endsWith(".mjs") ? "text/javascript" : "text/html" });
     });
@@ -44,5 +44,25 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     await page.click("#defense-next");
     assert.match(await page.inputValue("#defense-output textarea"), /Hayır/);
     assert.equal(await page.inputValue("#profile-form [name=summary]"), "");
+    const calls = [];
+    await page.route("**/api/admin/defense-analysis", route => {
+      const body = route.request().postDataJSON();
+      calls.push(body);
+      return route.fulfill({json: body.charge ? {
+        claim:"İddia metni", evidence:[], people:[],
+        defense:[{category:"İsnadın açık reddi",speaker:"Müdafii",quote:"test"}]
+      } : {charges:["1","2"].map(action=>({title:"Test",action,tck:"TCK 235",basis:"örnek"}))}});
+    });
+    await page.setInputFiles("#defense-indictment", {name:"case.txt",mimeType:"text/plain",buffer:Buffer.from("örnek")});
+    await page.waitForSelector("#defense-remove:not([hidden])");
+    await page.click("#defense-inventory");
+    await page.click("#defense-analyze");
+    await page.waitForFunction(()=>document.querySelector("#parse-input").value.includes("SUÇLAMA 2"));
+    assert.deepEqual(calls.map(c=>c.charge?.action), [undefined,"1","2"]);
+    assert.ok(calls.every(c=>c.indictment[0]==="örnek" && c.defense[0]==="test"));
+    assert.match(await page.inputValue("#parse-input"), /Müdafii.*"test"/);
+    await select("two");
+    assert.equal(await page.inputValue("#parse-input"), "");
+    assert.equal(await page.locator("#defense-stored").textContent(), "case.txt");
   } finally { await browser.close(); }
 });

@@ -1,4 +1,5 @@
 import express from "express";
+import { analyzeDefense } from "./defense-analysis.mjs";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -4800,6 +4801,26 @@ app.get("/admin", (req, res) => {
   res.redirect("/admin/index.html");
 });
 
+let analyzing = false;
+app.post("/api/admin/defense-analysis", requireAuthApi, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!req.is("application/json") || req.get("X-Defense-Analysis") !== "1") return res.sendStatus(403);
+  if (!process.env.OPENAI_API_KEY || AUTH_SECRET === "change-this-secret" || ADMIN_PASSWORD === "admin135") {
+    return res.status(503).json({ error: "Render ayarlarında OPENAI_API_KEY, özel AUTH_SECRET ve güvenli ADMIN_PASSWORD gerekli." });
+  }
+  if (analyzing) return res.status(429).json({ error: "Başka bir analiz sürüyor." });
+  analyzing = true;
+  const controller = new AbortController();
+  res.once("close", () => controller.abort());
+  try {
+    res.json(await analyzeDefense(req.body, AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])));
+  } catch (error) {
+    if (!res.destroyed) res.status(422).json({ error: error.userMessage || "Analiz tamamlanamadı. API erişimini ve belgeyi kontrol edin." });
+  } finally { analyzing = false; }
+});
+for (const file of ["pdfjs-dist/build/pdf.min.mjs", "pdfjs-dist/build/pdf.worker.min.mjs", "mammoth/mammoth.browser.min.js"]) {
+  app.get("/admin/" + path.basename(file), requireAuthPage, (_, res) => res.sendFile(path.join(__dirname, "node_modules", file)));
+}
 app.use("/admin", requireAuthPage, express.static(path.join(__dirname, "public", "admin"), {
   setHeaders: (res) => {
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");

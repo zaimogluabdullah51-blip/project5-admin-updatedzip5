@@ -22,7 +22,9 @@
   },
   "dependencies": {
     "express": "^4.22.1",
+    "mammoth": "^1.13.1",
     "nanoid": "^5.1.6",
+    "pdfjs-dist": "^5.7.284",
     "sqlite3": "^5.1.7"
   },
   "devDependencies": {

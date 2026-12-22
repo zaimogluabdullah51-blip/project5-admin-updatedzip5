@@ -980,3 +980,7 @@ input[readonly] {
 #defense-work textarea, #defense-files { width: 100%; min-width: 0; box-sizing: border-box; }
 #defense-work button { margin: 8px 6px 8px 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 #defense-work details { margin-top: 12px; }
+#defense-work input[type=file] { max-width: 100%; }
+#defense-review label { display: flex; flex-direction: row; align-items: baseline; gap: 10px; padding: 10px 0; border-bottom: 1px solid #8593a655; white-space: pre-line; overflow-wrap: anywhere; }
+#defense-review input { width: auto; flex: none; }
+#defense-progress { white-space: pre-line; }

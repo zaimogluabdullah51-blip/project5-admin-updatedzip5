@@ -26,6 +26,7 @@ async function documents(id, value) {
 }
 
 function draw() {
+  invalidate();
   el("list").replaceChildren();
   files.forEach((file, index) => {
     const row = document.createElement("div");
@@ -146,3 +147,157 @@ el("next").onclick = () => {
     el("next").textContent = answers.length + 1 === headers.length ? "Taslağı birleştir" : "Sonraki suçlama";
   } catch (error) { el("feedback").textContent = error.message; }
 };
+
+import { extract, context, header, block } from "./analysis-text.mjs";
+
+const parser = document.getElementById("parse-input");
+function clearGenerated() {
+  if (parser.dataset.generated === "true") parser.value = "";
+  delete parser.dataset.generated;
+}
+form.addEventListener("profile-selected", clearGenerated);
+form.addEventListener("reset", clearGenerated);
+active.addEventListener("change", clearGenerated);
+name.addEventListener("input", clearGenerated);
+parser.addEventListener("input", () => {
+  if (!parser.value.trim()) delete parser.dataset.generated;
+});
+let pending, session, savedCase;
+const status = message => { el("progress").textContent = message; };
+function invalidate() {
+  pending?.abort();
+  session = null;
+  el("review").replaceChildren();
+  el("analyze").hidden = true;
+  status("");
+}
+async function showCase() {
+  const id = active.value;
+  if (savedCase === id) return;
+  invalidate();
+  savedCase = id;
+  el("stored").textContent = "";
+  el("remove").hidden = true;
+  try {
+    const [file] = await documents(["indictment", id]) || [];
+    if (active.value !== id) return;
+    el("stored").textContent = file?.name || "İddianame eklenmedi.";
+    el("remove").hidden = !file;
+  } catch { status("Yerel iddianame açılamadı."); }
+}
+async function storeCase(file) {
+  const id = active.value;
+  if (!id) return status("Önce dava seçin.");
+  if (file && (!file.size || !/\.(pdf|txt|docx)$/i.test(file.name))) return status("Geçerli bir belge seçin.");
+  if (!el("remove").hidden && !confirm("Bu tarayıcıdaki mevcut iddianame " + (file ? "değiştirilsin mi?" : "kaldırılsın mı?"))) return;
+  invalidate();
+  try {
+    await documents(["indictment", id], file ? [file] : []);
+    savedCase = null;
+    await showCase();
+  } catch { status("İddianame kaydedilemedi. Tarayıcı depolama alanını kontrol edin."); }
+}
+el("indictment").onchange = event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (file) storeCase(file);
+};
+el("remove").onclick = () => storeCase(null);
+active.addEventListener("cases-loaded", showCase);
+active.addEventListener("change", showCase);
+name.addEventListener("input", invalidate);
+form.addEventListener("profile-parsed", invalidate);
+showCase();
+
+async function run(task) {
+  if (pending) return;
+  pending = new AbortController();
+  el("inventory").disabled = el("analyze").disabled = true;
+  el("stop").hidden = false;
+  try { await task(pending.signal); }
+  catch (err) { status(pending.signal.aborted ? "Analiz durduruldu." : err.message); }
+  finally {
+    pending = null;
+    el("inventory").disabled = el("analyze").disabled = false;
+    el("stop").hidden = true;
+  }
+}
+el("stop").onclick = () => pending?.abort();
+
+async function ask(s, signal, charge) {
+  signal.throwIfAborted();
+  if (s.person !== name.value.trim() || s.id !== active.value) throw Error("Kişi veya dava değişti.");
+  const indictment = context(s.indictment, s.person, charge?.action, 65000);
+  const defense = context(s.defense, s.person, charge?.action, 45000);
+  if (charge && !indictment.some(p => p.text.includes(charge.basis))) {
+    indictment.push({text: charge.basis});
+  }
+  const response = await fetch("/api/admin/defense-analysis", {
+    method: "POST", signal, headers: {"Content-Type":"application/json","X-Defense-Analysis":"1"},
+    body: JSON.stringify({ person:s.person, indictment:indictment.map(p=>p.text), defense:defense.map(p=>p.text), charge })
+  });
+  if (response.status === 401) throw Error("Yeniden giriş yapın.");
+  const result = await response.json();
+  signal.throwIfAborted();
+  if (!response.ok) throw Error(result.error || "Analiz başarısız.");
+  return {result, defense};
+}
+
+el("inventory").onclick = () => {
+  invalidate();
+  run(async signal => {
+    const id = active.value, person = name.value.trim();
+    if (!id || !person || !files.length) throw Error("Dava seçin, ad soyad girin ve savunma ekleyin.");
+    const [file] = await documents(["indictment", id]) || [];
+    if (!file) throw Error("Davanın iddianamesini ekleyin.");
+    status("Belgeler okunuyor…");
+    let partial = false;
+    async function read(file, label) {
+      const pages = await extract(file);
+      signal.throwIfAborted();
+      if (pages.some(p => !p)) partial = true;
+      if (!pages.some(Boolean)) throw Error(label + " okunamadı. Metin veya OCR gerekli.");
+      return pages.map((text,i) => ({text, ref:label + (/\.pdf$/i.test(file.name) ? " s. " + (i+1) : "")})).filter(p=>p.text);
+    }
+    const s = {id,person,indictment:await read(file,"İddianame"), defense:[]};
+    for (const [i,f] of files.entries()) s.defense.push(...await read(f,"Savunma " + (i+1)));
+    const chars = pages => pages.reduce((n,p)=>n+p.text.length,0);
+    partial ||= chars(s.indictment)>65000 || chars(s.defense)>45000;
+    s.note = partial ? "Kısmi tarama: uzun belgelerde ad/eylem çevresi kullanıldı veya metinsiz sayfalar atlandı. Liste eksik olabilir. " : "";
+    status("1/2 · Eylemler listeleniyor…");
+    const {result} = await ask(s, signal);
+    if (!result.charges.length) return status(s.note + "Açık isnat bulunamadı.");
+    session = s;
+    el("review").textContent = s.note + "İddianameyle karşılaştırın. Seçilen her suçlama için ayrı bir API isteği gönderilir.";
+    s.items = result.charges.map((charge,i) => {
+      const label = document.createElement("label"), check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = true;
+      const ref = s.indictment.find(p=>p.text.includes(charge.basis))?.ref;
+      label.append(check, header(charge,i) + "\n" + ref + ": " + charge.basis);
+      el("review").append(label);
+      return {charge,check};
+    });
+    el("analyze").hidden = false;
+    status(s.items.length + " suçlama bulundu.");
+  });
+};
+el("analyze").onclick = () => run(async signal => {
+  const s = session, chosen = s.items.filter(x=>x.check.checked);
+  if (!chosen.length) throw Error("En az bir suçlama seçin.");
+  const previous = parser.value;
+  if (previous.trim() && !confirm("Analiz tamamlandığında ayrıştırma alanındaki metin değiştirilsin mi?")) return;
+  const blocks = [];
+  for (const [i,item] of chosen.entries()) {
+    status("2/2 · Suçlama " + (i+1) + " / " + chosen.length);
+    if (!item.answer) item.answer = await ask(s, signal, item.charge);
+    blocks.push(block(item.charge,i,item.answer.result,item.answer.defense));
+  }
+  if (previous !== parser.value || chosen.some(x=>!x.check.checked) || chosen.length !== s.items.filter(x=>x.check.checked).length)
+    throw Error("Seçim veya metin değişti. Aktarmak için tekrar analiz düğmesine basın.");
+  parser.dataset.generated = "true";
+  parser.value = "👤 SANIK: " + s.person + "\n\n⚖️ SAVCILIK SUÇLAMALARI:\n" +
+    chosen.map(x=>x.answer.result.claim).join("\n") + "\n\n" + blocks.join("\n\n");
+  status(s.note + "Taslak hazır. Konuşanları, eylemleri ve alıntıları kaynakla karşılaştırıp Ayrıştır’a basın. Henüz kaydedilmedi.");
+  parser.focus();
+});

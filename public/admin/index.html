@@ -105,36 +105,32 @@
             <h2 id="profile-form-title">Profil Ekle</h2>
             <button id="profile-form-reset" class="btn ghost" type="button" style="display:none">+ Yeni Profil</button>
           </div>
-          <div class="parser">
-            <h3>Yapıştır ve Ayrıştır</h3>
-            <textarea id="parse-input" rows="8" placeholder="Metni buraya yapıştırın..."></textarea>
-            <label>Aktif dava seç
-              <select id="active-case"></select>
-            </label>
-            <div class="parser-actions">
-              <button id="parse-btn" class="btn primary" type="button">Ayrıştır</button>
-              <button id="clear-btn" class="btn ghost" type="button">Temizle</button>
-            </div>
-            <div id="parse-results" class="list"></div>
-          </div>
-
           <form id="profile-form">
             <input type="hidden" name="editId" />
-            <div class="profile-header-section">
-              <label>İsim Soyad<input name="name" required /></label>
+            <div class="parser">
               <div class="form-grid">
-                <label>Kurum<input name="organization" placeholder="Örn: Emniyet Genel Müdürlüğü" /></label>
-                <label>Ünvan<input name="title" placeholder="Örn: Komiser Yardımcısı" /></label>
+                <label>Aktif dava seç<select id="active-case"></select></label>
+                <label>İsim Soyad<input name="name" required /></label>
               </div>
-              <label>Savcılık Suçlamaları<textarea name="summary" rows="3"></textarea></label>
               <fieldset id="defense-work">
-                <legend>Savunma ekle</legend>
-                <p>Belgeler yalnız bu tarayıcıda saklanır. Siteye veya NotebookLM’e yüklenmez. Ortak cihazda kullanmayın.</p>
-                <label>Savunma belgeleri (PDF, DOCX, TXT)
+                <legend>Belgeden profil hazırla</legend>
+                <label>Dava iddianamesi (PDF, DOCX, TXT)
+                  <input id="defense-indictment" type="file" accept=".pdf,.docx,.txt">
+                </label>
+                <span id="defense-stored"></span>
+                <button type="button" class="btn ghost" id="defense-remove" hidden>İddianameyi kaldır</button>
+                <p>İddianame seçili dava için bu tarayıcıda saklanır. Ortak cihazda kullanmayın.</p>
+                <label>Savunma ekle (PDF, DOCX, TXT)
                   <input type="file" multiple accept=".pdf,.docx,.txt" id="defense-files">
                 </label>
                 <div id="defense-list"></div>
                 <p role="status" id="defense-status"></p>
+                <p>Analiz, kişi adını ve iki belgeden metinleri sunucu üzerinden OpenAI API’ye gönderir. Ücret doğabilir. Yalnız paylaşmaya yetkili olduğunuz belgeleri kullanın.</p>
+                <button type="button" class="btn primary" id="defense-inventory">1. Eylemleri listele</button>
+                <div id="defense-review"></div>
+                <button type="button" class="btn primary" id="defense-analyze" hidden>2. Seçilenleri analiz et</button>
+                <button type="button" class="btn ghost" id="defense-stop" hidden>Durdur</button>
+                <p id="defense-progress" role="status"></p>
                 <details>
                   <summary>NotebookLM ile suçlama analizi</summary>
                   <button class="btn ghost" type="button" id="defense-start">Liste sorgusu hazırla</button>
@@ -151,6 +147,22 @@
                   <p id="defense-feedback" role="status"></p>
                 </details>
               </fieldset>
+            </div>
+            <div class="parser">
+              <h3>Yapıştır ve Ayrıştır</h3>
+              <textarea id="parse-input" rows="8" placeholder="Metni buraya yapıştırın..."></textarea>
+            <div class="parser-actions">
+              <button id="parse-btn" class="btn primary" type="button">Ayrıştır</button>
+              <button id="clear-btn" class="btn ghost" type="button">Temizle</button>
+            </div>
+            <div id="parse-results" class="list"></div>
+          </div>
+            <div class="profile-header-section">
+              <div class="form-grid">
+                <label>Kurum<input name="organization" placeholder="Örn: Emniyet Genel Müdürlüğü" /></label>
+                <label>Ünvan<input name="title" placeholder="Örn: Komiser Yardımcısı" /></label>
+              </div>
+              <label>Savcılık Suçlamaları<textarea name="summary" rows="3"></textarea></label>
               <div class="form-grid">
                 <label>Toplam Talep Edilen Ceza<input name="sentenceDemand" /></label>
                 <div class="role-label-section">

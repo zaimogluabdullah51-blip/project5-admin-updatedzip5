@@ -706,7 +706,9 @@ async function editProfile(p) {
 }
 
 function resetProfileForm() {
+  const selectedCase = activeCaseSelect.value;
   profileForm.reset();
+  activeCaseSelect.value = selectedCase;
   setInput(profileForm, "editId", "");
   profileFormTitle.textContent = "Profil Ekle";
   profileFormReset.style.display = "none";
@@ -826,6 +828,7 @@ async function sync() {
   }
 
   const caseId = activeCaseSelect.value;
+  activeCaseSelect.dispatchEvent(new Event("cases-loaded"));
   if (caseId) {
     localStorage.setItem("dcc_admin_active_case", caseId);
     cachedCasePeople = await loadCasePeople(caseId);
@@ -2042,15 +2045,15 @@ function renderActionCards(parsed) {
       <div class="accusation-card-body">
         <div class="accusation-row">
           <span class="accusation-label">İddia</span>
-          <textarea class="accusation-edit" rows="3" data-acc="${idx}" data-field="claim" placeholder="İddia metni">${acc.claim || ""}</textarea>
+          <textarea class="accusation-edit" rows="3" data-acc="${idx}" data-field="claim" placeholder="İddia metni">${escapeHtml(acc.claim || "")}</textarea>
         </div>
         <div class="accusation-row">
           <span class="accusation-label">Deliller</span>
-          <textarea class="accusation-edit" rows="3" data-acc="${idx}" data-field="evidence" placeholder="Delil metni">${acc.evidence || ""}</textarea>
+          <textarea class="accusation-edit" rows="3" data-acc="${idx}" data-field="evidence" placeholder="Delil metni">${escapeHtml(acc.evidence || "")}</textarea>
         </div>
         <div class="accusation-row">
           <span class="accusation-label">Savunma</span>
-          <textarea class="accusation-edit" rows="3" data-acc="${idx}" data-field="defense" placeholder="Savunma metni">${acc.defense || ""}</textarea>
+          <textarea class="accusation-edit" rows="3" data-acc="${idx}" data-field="defense" placeholder="Savunma metni">${escapeHtml(acc.defense || "")}</textarea>
         </div>
         <div class="accusation-meta">
           <div class="accusation-meta-editable">
@@ -2097,7 +2100,7 @@ function applyParsedToForm(parsed) {
 
   setInput(profileForm, "summary", parsed.summary || "");
 
-  if (parsed.profiles[0]) {
+  if (parsed.profiles[0] && parseInput.dataset.generated !== "true") {
     const profile = parsed.profiles[0];
     const rawRole = profile.role || "Sanık";
 
@@ -2118,7 +2121,7 @@ function applyParsedToForm(parsed) {
     setRoleCheckboxes(mappedRoles);
   }
 
-  setInput(profileForm, "sentenceDemand", parsed.sentenceDemand || "");
+  if (parseInput.dataset.generated !== "true") setInput(profileForm, "sentenceDemand", parsed.sentenceDemand || "");
   if (parsed.photo) {
     setInput(profileForm, "photo", parsed.photo);
   }
@@ -2169,7 +2172,7 @@ parseBtn.addEventListener("click", () => {
   lastParsed = parsePastedText(text);
   renderParseResults(lastParsed);
   applyParsedToForm(lastParsed);
-  profileForm.dispatchEvent(new Event("profile-selected"));
+  profileForm.dispatchEvent(new Event("profile-parsed"));
 });
 
 clearBtn.addEventListener("click", () => {
