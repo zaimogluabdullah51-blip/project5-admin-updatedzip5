@@ -70,41 +70,32 @@ export function charges(text) {
   });
 }
 
-const detailExample = `🚨 SUÇLAMA 1: İhaleye Fesat Karıştırma (Gizli Bilgi Sızdırma)
+const detailExample = `KİŞİ: Örnek Kişi
+🚨 SUÇLAMA 1: İhaleye Fesat Karıştırma (Gizli Bilgi Sızdırma)
 
 EYLEM: Eylem 39
 
 TCK: TCK 235
 
-
-İDDİA: İhalelere ait yaklaşık maliyet icmal tablolarını ve gizli teknik puanlama kriterlerini, kurum danışmanı Mustafa Mutlu üzerinden örgüt lideri Aziz İhsan Aktaş’a ulaştırarak örgüt firmalarına haksız avantaj sağlamak.
-
+İDDİA: Savcılık, ihalelere ait yaklaşık maliyet icmal tablolarını ve gizli teknik puanlama kriterlerini, kurum danışmanı Mustafa Mutlu üzerinden örgüt lideri Aziz İhsan Aktaş’a ulaştırarak örgüt firmalarına haksız avantaj sağlandığını iddia ediyor.
 
 DELİLLER:
 
 Fiyat Farkı Tespiti: İhale konusu yazılımın piyasa değerinin çok üzerinde bir bedelle ihale edildiğine dair bilirkişi ve denetim bulguları.
 
-
 İlknur Irmak İmzalı Ödeme Belgesi: 50.000.000 TL bedelli, 31.12.2024 tarihli çekin sanık şirketine ödenmesine dair resmi kayıt.
-
 
 Savunma
 
+Görüşmenin gerçek amacı (Kendisi): "Eşime ve aileme yönelik tehdit boyutuna varan tacizleri bertaraf etmek için görüştüm; rüşvet almak değil, Aktaş'ın olay çıkarmasını engellemek amacıyla yapılmış bir 'iade-i ziyarettir'."
 
-"Eşime ve aileme yönelik tehdit boyutuna varan tacizleri bertaraf etmek için görüştüm; rüşvet almak değil, Aktaş'ın olay çıkarmasını engellemek amacıyla yapılmış bir 'iade-i ziyarettir'."
+Ödemenin onay süreci (Kendisi): "75 Milyon TL'lik ödemenin onay süreçleri 15-20 gün önceden başlamıştır. Bir telefonla anlık ödeme yapıldığı iddiası teknik olarak imkansız ve mesnetsizdir."
 
-
-"75 Milyon TL'lik ödemenin onay süreçleri 15-20 gün önceden başlamıştır. Bir telefonla anlık ödeme yapıldığı iddiası teknik olarak imkansız ve mesnetsizdir."
-
-
-"Bankadan bu miktarda parayı çekmek için 1 gün önceden haber verilmelidir. Paranın çekilme saati görüşmeden öncedir, bu da teslim iddiasını kronolojik olarak çürütmektedir."
-
+Para çekme zamanlaması (Kendisi): "Bankadan bu miktarda parayı çekmek için 1 gün önceden haber verilmelidir. Paranın çekilme saati görüşmeden öncedir, bu da teslim iddiasını kronolojik olarak çürütmektedir."
 
 👥 OLAYLA DAHLİ OLANLAR:
 
-
 Ceyhan Kayhan (Sanık): Parayı elden teslim aldığı iddia edilen kamu görevlisi.
-
 
 Savaş Çetinkaya (Sanık/İtirafçı): Parayı hakediş karşılığı elden verdiğini beyan eden iş insanı.`;
 
@@ -119,13 +110,16 @@ ${detailExample}
 --- ÖRNEK SONU ---
 
 İlk satır KİŞİ: ${person}
-Sonra yukarıdaki gerçek SUÇLAMA, EYLEM ve TCK satırlarını aynen yaz. Her başlığı ve her alıntıyı boş satırla ayır. Markdown, kaynak notu, belge adı, sayfa, önsöz ekleme.
-İDDİA: Savcılığın isnadını iddia olarak anlat.
-DELİLLER: Her delile ayrı kısa başlık ver, isnatla bağını belirt. Aktarılan belgeyi incelemiş gibi yazma.
-Savunma başlığını bir kez yaz. Her paragraf: 3-4 kelimelik özet (Kendisi): "Birebir alıntı"
-Avukatsa (Müdafii) yaz. Kendi sözlerine öncelik ver. Aktarılan sözü doğrudan beyan sayma. Yazım, tekrar ve olumsuzlukları koru; kesme, birleştirme, düzeltme. İlgisiz genel ret ekleme. Özgü savunma yoksa yalnız: ${missing}
-👥 OLAYLA DAHLİ OLANLAR: İlgili kişileri sıfat ve bağlantılarıyla ayrı yaz.
-Diğer eksiklerde "İncelenen belgelerde bulunamadı." yaz. Alıntı, isim, tutar ve tarihleri doğrula. Konuşan belirsizse veya kişi, isnat, eylem ya da sevk uyuşmazsa yalnız "KONTROL GEREKLİ" ve nedeni yaz.`;
+Ardından gerçek 🚨, EYLEM ve TCK satırlarını aynen kopyala. Başlıkları örnekteki sırayla yaz. Markdown, kaynak notu, dosya adı, sayfa veya açıklama ekleme.
+İDDİA: Savcılığın iddiası olarak anlat.
+DELİLLER: Her delili kısa başlıkla isnada bağla. Anılan belgeyi görmüş gibi yazma.
+Savunma altında her alıntı ayrı paragraf; arada boş satır bırak. Konuşana göre:
+Üç kelimelik başlık (Kendisi): "Birebir alıntı"
+veya
+Üç kelimelik başlık (Müdafii): "Birebir alıntı"
+Kişinin sözlerine öncelik ver. Başkasından aktarılan sözü, ilgisiz genel reddi alma. Kesme, birleştirme, düzeltme. Özgü savunma yoksa yalnız: ${missing}
+👥 OLAYLA DAHLİ OLANLAR: Her kişinin sıfatını ve bağını yaz.
+Diğer eksiklerde "İncelenen belgelerde bulunamadı." yaz. Göndermeden sessizce kontrol et: başlıklar 3-4 kelime, alıntılar birebir, isim, tutar ve tarihler kaynakla aynı mı? Konuşan belirsizse veya kişi, isnat, eylem ya da sevk uyuşmazsa yalnız "KONTROL GEREKLİ" ve nedeni yaz.`;
 }
 
 export function merge(person, headers, answers) {

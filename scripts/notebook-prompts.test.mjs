@@ -58,7 +58,10 @@ test("detail keeps the full format example separate from each person's charge", 
     assert.match(prompt, /TAM OLARAK/);
     const sample = prompt.split("--- BİÇİM ÖRNEĞİ ---")[1].split("--- ÖRNEK SONU ---")[0];
     assert.match(sample, /Eylem 39[\s\S]*TCK 235[\s\S]*İDDİA:[\s\S]*DELİLLER:[\s\S]*Fiyat Farkı Tespiti[\s\S]*İlknur Irmak[\s\S]*Savunma[\s\S]*OLAYLA DAHLİ OLANLAR:[\s\S]*Ceyhan Kayhan[\s\S]*Savaş Çetinkaya/);
-    assert.equal(sample.match(/^"/gm).length, 3);
+    assert.equal(sample.match(/\(Kendisi\): "/g).length, 3);
+    const header = sample.trim().split("İDDİA:")[0].split("\n").slice(1).filter(Boolean).join("\n");
+    const result = merge("Örnek Kişi", [header], [sample]);
+    assert.equal(result.slice(result.indexOf("İDDİA:")), sample.slice(sample.indexOf("İDDİA:")).trimEnd());
     return sample;
   });
   assert.equal(examples[0], examples[1]);
