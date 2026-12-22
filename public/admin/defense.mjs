@@ -73,9 +73,8 @@ async function selectProfile() {
   }
 }
 
-el("files").onchange = event => {
-  const added = Array.from(event.target.files);
-  event.target.value = "";
+function addFiles(added) {
+  if (el("files").disabled) return;
   if (added.some(file => !/\.(pdf|docx|txt)$/i.test(file.name) || !file.size)) {
     el("status").textContent = "Yalnızca boş olmayan PDF, DOCX veya TXT dosyaları eklenebilir.";
     return;
@@ -84,6 +83,25 @@ el("files").onchange = event => {
   files.push(...added);
   dirty = true;
   draw();
+}
+el("files").onchange = event => {
+  addFiles(Array.from(event.target.files));
+  event.target.value = "";
+};
+const drop = el("drop");
+drop.ondragover = event => {
+  event.preventDefault();
+  const enabled = !el("files").disabled;
+  event.dataTransfer.dropEffect = enabled ? "copy" : "none";
+  drop.classList.toggle("dragging",enabled);
+};
+drop.ondragleave = event => {
+  if (!drop.contains(event.relatedTarget)) drop.classList.remove("dragging");
+};
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.classList.remove("dragging");
+  addFiles(Array.from(event.dataTransfer.files));
 };
 window.prepareDefenseSave = caseId => {
   if (!dirty) return;

@@ -985,13 +985,17 @@ input[readonly] {
   border-radius:6px; font-size:14px; overflow-wrap:anywhere;
 }
 .case-documents legend { padding:0 6px; font-weight:600; }
-#case-drop {
+#case-drop, #defense-drop {
   display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center;
   padding:16px; background:var(--panel-light); border:1px dashed #8292a8; border-radius:6px;
 }
-#case-drop.dragging { background:#16463e; border-color:#72e7c7; }
-#case-drop small { width:100%; color:var(--muted); text-align:center; }
-#case-drop button { background:var(--panel); }
+#case-drop.dragging, #defense-drop.dragging { background:#16463e; border-color:#72e7c7; }
+#case-drop small, #defense-drop small { width:100%; color:var(--muted); text-align:center; }
+#case-drop button, #defense-drop .btn { background:var(--panel); }
+#defense-drop { position:relative; cursor:pointer; }
+#defense-drop:focus-within { outline:2px solid #72e7c7; }
+#defense-drop:has(:disabled) { opacity:.55; }
+#defense-files { position:absolute; inset:0; height:100%; opacity:0; cursor:pointer; }
 .case-documents .btn:disabled { opacity:.55; cursor:not-allowed; }
 .case-documents .btn:not(:disabled):hover, #case-preview-close:hover { border-color:var(--muted); }
 .case-documents :empty:not(input) { display:none; }

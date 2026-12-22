@@ -22,6 +22,17 @@ test("local files are scoped to case and person; merge leaves the profile unchan
       document.querySelector("#profile-form [name=name]").value = "Test";
     });
     await page.locator("#defense-files").setInputFiles({ name: "test.txt", mimeType: "text/plain", buffer: Buffer.from("test") });
+    const dropFiles = names => page.locator("#defense-files").evaluate((input,names)=>{
+      const dataTransfer = new DataTransfer();
+      for (const name of names) dataTransfer.items.add(new File(["ek"],name));
+      for (const type of ["dragover","drop"]) input.dispatchEvent(new DragEvent(type,{dataTransfer,bubbles:true,cancelable:true}));
+    },names);
+    await dropFiles(["ek.pdf","ikinci.docx"]);
+    assert.deepEqual(await page.locator("#defense-list div button:first-child").allTextContents(),["test.txt","ek.pdf","ikinci.docx"]);
+    await dropFiles(["test.zip"]);
+    assert.match(await page.locator("#defense-status").textContent(),/Yalnızca/);
+    assert.equal(await page.locator("#defense-list div").count(),3);
+    for (let i=0;i<2;i++) await page.locator("#defense-list").getByText("Kaldır").last().click();
     await page.evaluate(() => window.prepareDefenseSave("case1")("one"));
     const select = async id => {
       await page.evaluate(value => {
