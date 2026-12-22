@@ -27,9 +27,38 @@ const documentStatus = document.getElementById("case-document-status");
 const documentPath = id => "/api/admin/cases/" + encodeURIComponent(id) + "/indictment";
 let documentVersion = "new";
 let caseSaving = false;
+const queuedDocuments = [];
+const queueList = document.getElementById("case-document-queue");
+function showQueue() {
+  queueList.replaceChildren();
+  queuedDocuments.forEach((file,index) => {
+    const row = document.createElement("div");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn ghost";
+    remove.textContent = "Kaldır";
+    remove.disabled = caseSaving;
+    remove.onclick = () => {
+      queuedDocuments.splice(index,1);
+      showQueue();
+    };
+    row.append(file.name + " ",remove);
+    queueList.append(row);
+  });
+}
+indictmentInput.onchange = () => {
+  const added = Array.from(indictmentInput.files);
+  indictmentInput.value = "";
+  if (added.some(file => !file.size || file.size > 50*1024*1024 || !/\.(pdf|docx|txt)$/i.test(file.name)))
+    return alert("Her dosya en fazla 50 MB olmalı ve PDF, DOCX veya TXT biçiminde olmalıdır.");
+  queuedDocuments.push(...added);
+  showQueue();
+};
 
 async function loadCaseDocument(id) {
   documentVersion = null;
+  queuedDocuments.length = 0;
+  showQueue();
   indictmentInput.value = "";
   documentStatus.textContent = "İddianame kontrol ediliyor…";
   try {
@@ -38,7 +67,7 @@ async function loadCaseDocument(id) {
     const info = await res.json();
     if (caseForm.elements.editId.value !== id) return;
     documentVersion = info?.version || "new";
-    documentStatus.textContent = info ? "Kayıtlı iddianame: " + info.name : "Henüz iddianame yok.";
+    documentStatus.textContent = info ? "Kayıtlı belgeler: " + info.documents.map(doc => doc.name).join(" · ") : "Henüz iddianame yok.";
   } catch {
     if (caseForm.elements.editId.value === id) documentStatus.textContent = "İddianame kontrol edilemedi. Davayı yeniden açın.";
   }
@@ -653,6 +682,8 @@ function editCase(c) {
 }
 
 function resetCaseForm() {
+  queuedDocuments.length = 0;
+  showQueue();
   documentVersion = "new";
   documentStatus.textContent = "";
   caseForm.reset();
@@ -2258,11 +2289,7 @@ if (timelineSaveBtn) {
 caseForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (caseSaving) return;
-  const file = indictmentInput.files[0];
-  if (file && (!file.size || file.size > 50 * 1024 * 1024 || !/\.(pdf|docx|txt)$/i.test(file.name)))
-    return alert("En fazla 50 MB boyutunda bir PDF, DOCX veya TXT seçin.");
-  if (file && !documentVersion) return alert("Kayıtlı iddianame kontrol edilemedi. Davayı yeniden açın.");
-  if (file && documentVersion !== "new" && !confirm("Bu davanın kayıtlı iddianamesi değiştirilsin mi?")) return;
+  if (queuedDocuments.length && !documentVersion) return alert("Kayıtlı belgeler kontrol edilemedi. Davayı yeniden açın.");
   const formData = new FormData(caseForm);
   const editId = formData.get("editId");
 
@@ -2292,6 +2319,7 @@ caseForm.addEventListener("submit", async (event) => {
   };
 
   caseSaving = caseSubmitBtn.disabled = caseFormReset.disabled = indictmentInput.disabled = true;
+  showQueue();
   caseSubmitBtn.textContent = "Kaydediliyor…";
   try {
     let res;
@@ -2311,20 +2339,26 @@ caseForm.addEventListener("submit", async (event) => {
     if (res.ok) {
       const savedCase = await res.json();
       const caseId = editId || savedCase.id;
-      if (file) {
+      const total = queuedDocuments.length;
+      while (queuedDocuments.length) {
+        const file = queuedDocuments[0];
         setInput(caseForm, "editId", caseId);
         caseFormReset.style.display = "inline-block";
-        documentStatus.textContent = "İddianame yükleniyor…";
+        documentStatus.textContent = "Yükleniyor: " + (total-queuedDocuments.length+1) + "/" + total + " · " + file.name;
         const upload = await fetch(documentPath(caseId) + "?name=" + encodeURIComponent(file.name), {
           method:"PUT", headers:{"Content-Type":"application/octet-stream", "If-Match": documentVersion}, body:file
         }).catch(() => null);
-        if (!upload?.ok) {
+        const nextVersion = upload?.headers.get("X-Document-Version");
+        if (!upload?.ok || !nextVersion) {
           documentStatus.textContent = upload?.status === 409
             ? "İddianame başka bir oturumda değişti. Davayı yeniden açın."
-            : "Dava kaydedildi, iddianame yüklenemedi. Tekrar deneyin.";
+            : "Dava kaydedildi. Yüklenemeyen belge: " + file.name + ". Kalanlar için tekrar kaydedin.";
           await sync();
           return;
         }
+        documentVersion = nextVersion;
+        queuedDocuments.shift();
+        showQueue();
         localStorage.setItem("dcc_admin_active_case", caseId);
       }
 
@@ -2360,6 +2394,7 @@ caseForm.addEventListener("submit", async (event) => {
     return alert("Sunucuya bağlantı hatası.");
   } finally {
     caseSaving = caseSubmitBtn.disabled = caseFormReset.disabled = indictmentInput.disabled = false;
+    showQueue();
     caseSubmitBtn.textContent = "Kaydet";
   }
 

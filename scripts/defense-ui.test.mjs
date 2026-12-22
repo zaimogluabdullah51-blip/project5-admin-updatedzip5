@@ -56,13 +56,15 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     assert.equal(await page.locator("#profile-form #defense-indictment").count(),0);
     assert.equal(await page.locator("#case-form #case-indictment").count(),1);
     await page.route("**/api/admin/cases/case1/indictment*", route =>
-      route.fulfill(route.request().url().includes("download=1") ? {body:"örnek"} : {json:{name:"case.txt",version:"1"}}));
+      route.fulfill(route.request().url().includes("download=1")
+        ? {body:route.request().url().includes("document=b") ? "ikinci" : "örnek"}
+        : {json:{documents:[{id:"a",name:"case.txt"},{id:"b",name:"ek.txt"}],version:"1"}}));
     await page.locator("#active-case").dispatchEvent("cases-loaded");
     await page.click("#defense-inventory");
     await page.click("#defense-analyze");
     await page.waitForFunction(()=>document.querySelector("#parse-input").value.includes("SUÇLAMA 2"));
     assert.deepEqual(calls.map(c=>c.charge?.action), [undefined,"1","2"]);
-    assert.ok(calls.every(c=>c.indictment[0]==="örnek" && c.defense[0]==="test"));
+    assert.ok(calls.every(c=>c.indictment.join("|")==="örnek|ikinci" && c.defense[0]==="test"));
     assert.match(await page.inputValue("#parse-input"), /Müdafii.*"test"/);
     await select("two");
     assert.equal(await page.inputValue("#parse-input"), "");

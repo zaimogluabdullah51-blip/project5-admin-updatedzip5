@@ -29,21 +29,30 @@ export function context(pages, person, action, budget) {
   const fold = s => s.toLocaleLowerCase("tr").replace(/ı/g, "i");
   const terms = [fold(person)];
   if (/^\d+$/.test(action)) terms.unshift("eylem " + action, "eylem:" + action, "eylem: " + action);
-  const windows = [];
+  const groups = new Map();
   for (const term of terms) {
     for (const page of pages) {
       const text = fold(page.text);
       let i = text.indexOf(term);
       while (i >= 0) {
         if (term === terms.at(-1) || !/\d/.test(text[i + term.length])) {
-          windows.push({page, i});
-          if (windows.length >= 5000) break;
+          if (!groups.has(page.documentId)) groups.set(page.documentId, []);
+          const group = groups.get(page.documentId);
+          if (group.length >= 5000) break;
+          group.push({page, i});
         }
         i = text.indexOf(term, i + term.length);
       }
     }
   }
-  if (!windows.length) throw Error("Uzun belgede ad veya eylem bulunamadı. İlgili bölümü ayrı yükleyin.");
+  if (!groups.size) throw Error("Uzun belgede ad veya eylem bulunamadı. İlgili bölümü ayrı yükleyin.");
+  // Interleave hits so a long first document cannot crowd out later attachments.
+  const windows = [];
+  for (let index = 0; ; index++) {
+    const before = windows.length;
+    for (const group of groups.values()) if (group[index]) windows.push(group[index]);
+    if (windows.length === before) break;
+  }
   const parts = [];
   let left = budget;
   const radius = Math.max(900, Math.min(7000, Math.floor(budget / windows.length / 2)));

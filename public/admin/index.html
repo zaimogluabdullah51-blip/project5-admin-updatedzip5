@@ -34,9 +34,10 @@
           <form id="case-form">
             <input type="hidden" name="editId" />
             <label>Dava başlığı<input name="title" required /></label>
-            <label>Dava iddianamesi (PDF, DOCX, TXT · en fazla 50 MB)
-              <input id="case-indictment" type="file" accept=".pdf,.docx,.txt">
+            <label>İddianame ve ekleri (PDF, DOCX, TXT · dosya başına 50 MB)
+              <input id="case-indictment" type="file" multiple accept=".pdf,.docx,.txt">
             </label>
+            <div id="case-document-queue"></div>
             <span class="muted" id="case-document-status" role="status"></span>
             <label>İddianame Özeti<textarea name="summary" rows="3"></textarea></label>
             <div class="form-grid">

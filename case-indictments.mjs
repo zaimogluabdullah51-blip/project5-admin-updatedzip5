@@ -1,5 +1,5 @@
 import { StorageClient } from "@supabase/storage-js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const bucket = "davatakibi-indictments";
 const maxSize = 50 * 1024 * 1024;
@@ -36,35 +36,44 @@ export function indictmentStore(client) {
     if (!files.some(f => f.name === id + ".json")) return null;
     const blob = await value(store.download(path(id), { cacheNonce: randomUUID() }));
     const entry = JSON.parse(await blob.text());
-    if (entry.record.id !== id || !entry.file.startsWith("documents/" + id + "/")) throw Error("Case mismatch");
+    // The first release stored a single file directly on the manifest.
+    entry.documents ??= [{id:entry.version, name:entry.name, file:entry.file}];
+    if (entry.record.id !== id || !entry.documents.every(doc => doc.file.startsWith("documents/" + id + "/"))) throw Error("Case mismatch");
     return entry;
   }
   return {
-    async get(id, content = false, version) {
+    async get(id, content = false, version, documentId) {
       const store = await open();
       const entry = await read(store, id);
       if (!entry) return null;
       if (content && version !== entry.version) return null;
-      if (content) return value(store.download(entry.file));
-      return { name:entry.name, version:entry.version };
+      if (content) {
+        const doc = !documentId && entry.documents.length === 1 ? entry.documents[0]
+          : entry.documents.find(item => item.id === documentId);
+        return doc ? value(store.download(doc.file)) : null;
+      }
+      return { documents:entry.documents.map(({id,name}) => ({id,name})), version:entry.version };
     },
     async put(record, name, data, previous) {
       const store = await open(true);
       const old = await read(store, record.id);
       if ((old?.version || "new") !== previous) return false;
+      const documents = old?.documents || [];
+      const digest = createHash("sha256").update(data).digest("hex");
+      if (documents.some(doc => doc.digest === digest)) return old.version;
       const version = randomUUID();
       const file = "documents/" + record.id + "/" + version;
       // Publish only after the whole file is durable. A failed upload keeps the previous link.
       await value(store.upload(file, data, { contentType:"application/octet-stream", cacheControl:"0" }));
-      const manifest = Buffer.from(JSON.stringify({record, name, file, version}));
+      documents.push({id:version, name, file, digest});
+      const manifest = Buffer.from(JSON.stringify({record, documents, version}));
       await value(store.upload(path(record.id), manifest, { contentType:"application/json", upsert:!!old, cacheControl:"0" }));
-      if (old) await store.remove([old.file]).catch(() => {});
-      return true;
+      return version;
     },
     async remove(id) {
       const store = await open();
       const entry = await read(store, id);
-      if (entry) await value(store.remove([entry.file, path(id)]));
+      if (entry) await value(store.remove([...entry.documents.map(doc => doc.file), path(id)]));
     },
     async restore(existing, insert) {
       const store = await open();
@@ -99,7 +108,7 @@ export function registerIndictments(app, express, auth, storage, findCase) {
   app.get(route, async (req,res) => {
     try {
       const content = req.query.download === "1";
-      const result = await storage.get(req.params.id, content, req.get("If-Match"));
+      const result = await storage.get(req.params.id, content, req.get("If-Match"), req.query.document);
       if (!result) return content ? res.sendStatus(404) : res.json(null);
       if (!content) return res.json(result);
       res.set("X-Content-Type-Options","nosniff").attachment("indictment.bin");
@@ -114,8 +123,9 @@ export function registerIndictments(app, express, auth, storage, findCase) {
     if (writing.has(id)) return res.sendStatus(409);
     writing.add(id);
     try {
-      const ok = await storage.put(res.locals.record, name, req.body, req.get("If-Match"));
-      res.sendStatus(ok ? 204 : 409);
+      const version = await storage.put(res.locals.record, name, req.body, req.get("If-Match"));
+      if (!version) return res.sendStatus(409);
+      res.set("X-Document-Version", version).sendStatus(204);
     } catch { res.sendStatus(503); }
     finally { writing.delete(id); }
   });

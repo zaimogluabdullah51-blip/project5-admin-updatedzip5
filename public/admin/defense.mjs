@@ -172,6 +172,7 @@ function invalidate() {
   status("");
 }
 const endpoint = id => "/api/admin/cases/" + encodeURIComponent(id) + "/indictment";
+const documentNames = info => "İddianame ve ekleri: " + info.documents.map(doc=>doc.name).join(" · ");
 async function caseInfo(id) {
   const res = await fetch(endpoint(id));
   if (!res.ok) throw Error("Dava iddianamesine erişilemedi.");
@@ -191,7 +192,7 @@ async function showCase() {
     const info = await caseInfo(id);
     if (active.value !== id) return;
     if (session && session.version !== info?.version) invalidate();
-    label.textContent = info ? "Dava iddianamesi: " + info.name : "İddianame yok. Davalar bölümünden ekleyin.";
+    label.textContent = info ? documentNames(info) : "İddianame yok. Davalar bölümünden ekleyin.";
   } catch (err) {
     if (active.value === id) label.textContent = err.message;
   }
@@ -244,11 +245,7 @@ el("inventory").onclick = () => {
     const info = await caseInfo(id);
     if (!info) throw Error("Davalar bölümünden iddianame ekleyin.");
     if (id !== active.value || signal.aborted) return;
-    el("stored").textContent = "Dava iddianamesi: " + info.name;
-    status("Dava iddianamesi alınıyor…");
-    const download = await fetch(endpoint(id) + "?download=1", {signal, headers:{"If-Match":info.version}});
-    if (!download.ok) throw Error("İddianame alınamadı. Dava seçimini kontrol edin.");
-    const file = new File([await download.blob()], info.name);
+    el("stored").textContent = documentNames(info);
     status("Belgeler okunuyor…");
     let partial = false;
     async function read(file, label) {
@@ -258,7 +255,15 @@ el("inventory").onclick = () => {
       if (!pages.some(Boolean)) throw Error(label + " okunamadı. Metin veya OCR gerekli.");
       return pages.map((text,i) => ({text, ref:label + (/\.pdf$/i.test(file.name) ? " s. " + (i+1) : "")})).filter(p=>p.text);
     }
-    const s = {id,person,version:info.version,indictment:await read(file,"İddianame"), defense:[]};
+    const s = {id,person,version:info.version,indictment:[], defense:[]};
+    for (const [index, doc] of info.documents.entries()) {
+      status("Okunuyor: " + (index+1) + "/" + info.documents.length + " · " + doc.name);
+      const download = await fetch(endpoint(id) + "?download=1&document=" + encodeURIComponent(doc.id),
+        {signal, headers:{"If-Match":info.version}});
+      if (!download.ok) throw Error(doc.name + " alınamadı. Belge listesini kontrol edin.");
+      const pages = await read(new File([await download.blob()],doc.name), (index+1) + ". " + doc.name);
+      for (const page of pages) s.indictment.push({...page, documentId:doc.id});
+    }
     for (const [i,f] of files.entries()) s.defense.push(...await read(f,"Savunma " + (i+1)));
     const chars = pages => pages.reduce((n,p)=>n+p.text.length,0);
     partial ||= chars(s.indictment)>65000 || chars(s.defense)>45000;

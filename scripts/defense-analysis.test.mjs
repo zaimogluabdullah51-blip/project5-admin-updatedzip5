@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { analyzeDefense } from "../defense-analysis.mjs";
 import { context } from "../public/admin/analysis-text.mjs";
 
+test("a large first file leaves room for matches from attachments", () => {
+  const pages = [{documentId:"a",text:("Ada"+".".repeat(4000)).repeat(40)},
+    {documentId:"b",text:"Ada ikinci belge"}];
+  assert.ok(context(pages,"Ada",null,65000).some(p=>p.documentId==="b"));
+});
+
 test("reject quotations not found in defense, even when in indictment", async () => {
   const mock = async (_,options) => {
     assert.equal(JSON.parse(options.body).store,false);
