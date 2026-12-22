@@ -6,7 +6,7 @@
     <title>Admin · CourtCase Clarity</title>
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="stylesheet" href="/admin/admin.css?v=profile-save-1" />
+    <link rel="stylesheet" href="/admin/admin.css?v=x-share-1" />
   </head>
   <body class="admin-body">
     <div class="admin-shell">
@@ -210,9 +210,26 @@
             <div id="actions-container"></div>
             <div class="profile-save">
               <button class="btn primary" id="profile-submit" type="submit">Kaydet</button>
+              <button class="btn" id="profile-share" type="button">Sosyal medyada paylaş</button>
               <span id="profile-save-status" role="status" aria-live="polite" aria-atomic="true"></span>
             </div>
           </form>
+          <dialog id="share-dialog" aria-labelledby="share-heading">
+            <div class="share-row">
+              <h3 id="share-heading">X gönderisi</h3>
+              <button type="button" class="btn" id="share-close" aria-label="Kapat">×</button>
+            </div>
+            <div class="share-row">
+              <select aria-label="Gönderi bölümü" id="share-part"></select>
+              <span id="share-count"></span>
+            </div>
+            <textarea id="share-preview" aria-label="Gönderi metni" readonly></textarea>
+            <p id="share-note" role="status"></p>
+            <div class="share-row">
+              <button type="button" class="btn" id="share-copy">Kopyala</button>
+              <button type="button" class="btn primary" id="share-open">X’te aç</button>
+            </div>
+          </dialog>
           <div class="list" id="profile-list"></div>
         </section>
 
@@ -392,6 +409,7 @@ b) Çocuk deyiminden..."></textarea>
 
     <script src="/timeline.js"></script>
     <script src="/admin/admin.js?v=profile-save-1"></script>
+    <script type="module" src="/admin/share.mjs?v=1"></script>
     <script type="module" src="/admin/defense.mjs?v=3"></script>
   </body>
 </html>

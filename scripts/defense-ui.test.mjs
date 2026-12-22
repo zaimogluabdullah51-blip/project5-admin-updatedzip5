@@ -2,6 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { splitPosts, postSize, intent } from "../public/admin/share.mjs";
+
+test("Premium draft boundaries, exact content, Unicode and oversized actions",()=>{
+  assert.deepEqual(splitPosts("  "),[]);
+  const full="ş".repeat(25000);
+  assert.deepEqual(splitPosts(full),[full]);
+  assert.equal(intent(full),null);
+  const tiny="İstanbul & İzmir #1\n%";
+  assert.equal(new URL(intent(tiny)).searchParams.get("text"),tiny);
+  const first="👤 SANIK: Örnek\n\n🚨 SUÇLAMA 1: A\n"+"i".repeat(15000);
+  const second="🚨 SUÇLAMA 2: B\n"+"b".repeat(14000);
+  const parts=splitPosts(first+"\n\n"+second);
+  assert.deepEqual(parts,["1/2\n\n"+first+"\n\n","2/2\n\n"+second]);
+  for(const raw of [full+"x","👩‍⚖️".repeat(6000),"İddia ve deliller. ".repeat(4200)]){
+    const posts=splitPosts(raw);
+    assert.ok(posts.every(p=>postSize(p)<=25000));
+    assert.equal(posts.map(p=>p.slice(p.indexOf("\n\n")+2)).join(""),raw);
+  }
+});
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE_PATH || "playwright");
 
 test("generated profile fields, save feedback and retry without duplicate creation", async t=>{
@@ -20,7 +39,7 @@ test("generated profile fields, save feedback and retry without duplicate creati
       if(fail && path==="/api/actions")return route.fulfill({status:500,json:{}});
       return route.fulfill({json:{id:"p"}});
     }
-    if(!/^\/(admin\/(index.html|admin.js|admin.css|defense.mjs|analysis-text.mjs|notebook-prompts.mjs)|timeline.js)$/.test(path))return route.abort();
+    if(!/^\/(admin\/(index.html|admin.js|admin.css|share.mjs|defense.mjs|analysis-text.mjs|notebook-prompts.mjs)|timeline.js)$/.test(path))return route.abort();
     return route.fulfill({path:new URL("../public"+path,import.meta.url).pathname});
   });
   await page.goto("https://test.invalid/admin/index.html");
@@ -46,6 +65,26 @@ test("generated profile fields, save feedback and retry without duplicate creati
   assert.equal(await page.inputValue("#parse-input"),text);
   assert.equal(writes.filter(([m,p])=>m==="POST"&&p==="/api/people").length,1);
   assert.ok(writes.some(([m,p])=>m==="PUT"&&p==="/api/people/p"));
+  const before=writes.length;
+  await page.evaluate(()=>{
+    window.open=()=>({location:{replace:url=>window.target=url}});
+    Object.defineProperty(navigator,"clipboard",{value:{writeText:async s=>{window.copied=s;}}});
+  });
+  await page.click("#profile-share");
+  assert.equal(await page.evaluate(()=>window.target),intent(text));
+  await page.click("#share-close");
+  const long=text.repeat(100);
+  await page.fill("#parse-input",long);
+  await page.click("#profile-share");
+  assert.equal(await page.evaluate(()=>window.target),"https://x.com/compose/post");
+  assert.equal(await page.evaluate(()=>window.copied),long);
+  await page.click("#share-close");
+  await page.fill("#parse-input",long.repeat(2));
+  await page.click("#profile-share");
+  await page.selectOption("#share-part","1");
+  await page.click("#share-open");
+  assert.equal(await page.evaluate(()=>window.copied),splitPosts(long.repeat(2))[1]);
+  assert.equal(writes.length,before);
   assert.deepEqual(errors,[]);
 });
 
