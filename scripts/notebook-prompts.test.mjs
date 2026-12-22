@@ -67,6 +67,12 @@ test("detail keeps the full format example separate from each person's charge", 
   assert.equal(merge(person, list, formatted), formatted.map(a => a.slice(a.indexOf("🚨"))).join("\n\n"));
 });
 
+test("detail fits a 3300 character prompt with a long charge and accepts inline labels", () => {
+  assert.ok(detail(person, list[0] + "x".repeat(240)).length <= 3300);
+  const flat = answers.map(a => a.replace(/\n(?=🚨|EYLEM:|TCK:)/gu, " "));
+  assert.equal(merge(person, list, flat), merge(person, list, answers));
+});
+
 test("reject missing, duplicate, misattributed and unlabelled answers", () => {
   assert.throws(() => merge(person, list, answers.slice(1)));
   assert.throws(() => merge(person, list, [answers[0], answers[0]]));

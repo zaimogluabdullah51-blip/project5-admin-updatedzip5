@@ -110,25 +110,22 @@ Savaş Çetinkaya (Sanık/İtirafçı): Parayı hakediş karşılığı elden ve
 
 export function detail(person, header) {
   return `${scope(person)}
-${person} hakkında ilk aşamadan alınan şu tek suçlamayı iddianame ve savunma belgelerinden yeniden incele:
+Yalnız şu isnadı iddianame ve savunmalardan yeniden incele:
 ${header}
 
-Yanıtı TAM OLARAK aşağıdaki örneğin formatında ver. Başlıkları, sırasını, emojileri ve paragraf düzenini koru. Örnek yalnızca biçim içindir. Örnekteki kişiler, olaylar, numaralar, deliller ve alıntılar hedef dosyanın verisi değildir. Bunları örnekten kopyalama.
-
+Yanıtı TAM OLARAK örneğin biçiminde ver. Örnekten olay, kişi, sayı veya alıntı taşıma.
 --- BİÇİM ÖRNEĞİ ---
 ${detailExample}
 --- ÖRNEK SONU ---
 
-Gerçek yanıtın için kurallar: KİŞİ satırını, her bölüm başlığını ve her savunma alıntısını birbirinden birer boş satırla ayır.
-Kişi, isnat, eylem veya sevk uyuşmuyorsa blok üretme; "KONTROL GEREKLİ" ile başlayıp çelişkiyi kaynakla bildir.
-İlk satıra yalnızca doğrulama için "KİŞİ: ${person}" yaz. Ardından örnekteki ilk üç satır yerine aşağıdaki gerçek başlıkları değiştirmeden, aralarında boş satır bırakarak kullan:
-${header.split("\n").join("\n\n")}
-
-İDDİA: Savcılığın bu kişiye isnadını iddia olarak aktar.
-DELİLLER: Her delili ayrı paragrafta kısa başlık ve bu isnatla bağlantısıyla ver. İddianamede anılan belgeyi bizzat incelemiş gibi yazma.
-Savunma başlığını örnekteki gibi bir kez yaz. Her alıntıyı ayrı paragrafta ver. Her alıntının başına 3-4 kelimelik konu özeti ve konuşanı ekle: Konu özeti buraya (Kendisi): "Birebir alıntı" Avukatı konuşuyorsa (Müdafii) yaz. Konuşanın sözlerini, tekrarlarını, olumsuzlukları ve yazımı değiştirme; kesme, birleştirme veya dolaylı anlatımı alıntıya dönüştürme. Kişinin kendi sözlerine öncelik ver. Müdafiin aktardığı sözleri kişinin doğrudan beyanı sayma. Konuşan belirsizse "KONTROL GEREKLİ" bildir. Genel reddi açık bağlantı yoksa bu isnada bağlama. Özgü savunma yoksa yalnız şu cümleyi yaz: ${missing}
-Olayla dahli olanlar bölümünde yalnız ilgili kişileri, belgedeki sıfatlarını ve bu isnatla bağlantılarını ayrı paragraflarda yaz.
-Hiçbir bölüme belge adı, sayfa, dipnot veya kaynak referansı ekleme. Diğer bölümlerde dayanak yoksa "İncelenen belgelerde bulunamadı." yaz. Her alıntı ile isim, tutar ve tarihleri asıl belgeyle tekrar karşılaştır. Örnekteki madde sayılarını taklit etme. Markdown, önsöz veya sonsöz ekleme.`;
+İlk satır KİŞİ: ${person}
+Sonra yukarıdaki gerçek SUÇLAMA, EYLEM ve TCK satırlarını aynen yaz. Her başlığı ve her alıntıyı boş satırla ayır. Markdown, kaynak notu, belge adı, sayfa, önsöz ekleme.
+İDDİA: Savcılığın isnadını iddia olarak anlat.
+DELİLLER: Her delile ayrı kısa başlık ver, isnatla bağını belirt. Aktarılan belgeyi incelemiş gibi yazma.
+Savunma başlığını bir kez yaz. Her paragraf: 3-4 kelimelik özet (Kendisi): "Birebir alıntı"
+Avukatsa (Müdafii) yaz. Kendi sözlerine öncelik ver. Aktarılan sözü doğrudan beyan sayma. Yazım, tekrar ve olumsuzlukları koru; kesme, birleştirme, düzeltme. İlgisiz genel ret ekleme. Özgü savunma yoksa yalnız: ${missing}
+👥 OLAYLA DAHLİ OLANLAR: İlgili kişileri sıfat ve bağlantılarıyla ayrı yaz.
+Diğer eksiklerde "İncelenen belgelerde bulunamadı." yaz. Alıntı, isim, tutar ve tarihleri doğrula. Konuşan belirsizse veya kişi, isnat, eylem ya da sevk uyuşmazsa yalnız "KONTROL GEREKLİ" ve nedeni yaz.`;
 }
 
 export function merge(person, headers, answers) {
@@ -136,12 +133,12 @@ export function merge(person, headers, answers) {
   if (answers.length !== headers.length) throw Error("Her suçlama için tek yanıt gerekli.");
   const byHeader = new Map();
   for (const answer of answers) {
-    const [who, ...lines] = clean(answer).split("\n");
+    const [who, ...lines] = clean(answer).replace(/^([^\n]+?) +🚨/u, "$1\n🚨").split("\n");
     if (who.trim() !== `KİŞİ: ${person}` || answer.includes("KONTROL GEREKLİ")) throw Error("Kişi veya kaynak kontrolü gerekli.");
     const block = withoutReferences(lines.join("\n").trim());
     const parts = block.match(/^([\s\S]*?)^İDDİA:\s*([\s\S]*?)^DELİLLER:\s*([\s\S]*?)^(?:SAVUNMA:|Savunma[ \t]*$)\s*([\s\S]*?)^👥 OLAYLA DAHLİ OLANLAR:\s*([\s\S]*)$/mu);
     if (!parts || parts.slice(2).some(s => !s.trim()) || block.split("🚨").length !== 2) throw Error("Eksik veya karışmış suçlama bölümleri.");
-    const header = parts[1].split("\n").map(s => s.trim()).filter(Boolean).join("\n");
+    const header = parts[1].replace(/ +(?=EYLEM:|TCK:)/g, "\n").split("\n").map(s => s.trim()).filter(Boolean).join("\n");
     if (!headers.includes(header) || byHeader.has(header)) throw Error("Başlık, eylem veya TCK eşleşmedi ya da yanıt tekrarlandı.");
     const defense = parts[4].trim();
     if (defense !== missing) {
@@ -152,7 +149,7 @@ export function merge(person, headers, answers) {
         }
       }
     }
-    byHeader.set(header, block);
+    byHeader.set(header, header + "\n" + block.slice(parts[1].length));
   }
   return headers.map(header => byHeader.get(header)).join("\n\n");
 }
