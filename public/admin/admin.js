@@ -22,6 +22,27 @@ const caseList = document.getElementById("case-list");
 const caseFormTitle = document.getElementById("case-form-title");
 const caseFormReset = document.getElementById("case-form-reset");
 const caseSubmitBtn = document.getElementById("case-submit-btn");
+const indictmentInput = document.getElementById("case-indictment");
+const documentStatus = document.getElementById("case-document-status");
+const documentPath = id => "/api/admin/cases/" + encodeURIComponent(id) + "/indictment";
+let documentVersion = "new";
+let caseSaving = false;
+
+async function loadCaseDocument(id) {
+  documentVersion = null;
+  indictmentInput.value = "";
+  documentStatus.textContent = "İddianame kontrol ediliyor…";
+  try {
+    const res = await fetch(documentPath(id));
+    if (!res.ok) throw Error();
+    const info = await res.json();
+    if (caseForm.elements.editId.value !== id) return;
+    documentVersion = info?.version || "new";
+    documentStatus.textContent = info ? "Kayıtlı iddianame: " + info.name : "Henüz iddianame yok.";
+  } catch {
+    if (caseForm.elements.editId.value === id) documentStatus.textContent = "İddianame kontrol edilemedi. Davayı yeniden açın.";
+  }
+}
 const judgeTypeSelect = document.getElementById("judge-type-select");
 const judgeSingleFields = document.getElementById("judge-single-fields");
 const judgePanelFields = document.getElementById("judge-panel-fields");
@@ -565,10 +586,11 @@ judgeTypeSelect.addEventListener("change", () => {
 });
 
 async function deleteCase(id) {
-  if (!confirm("Bu davayı silmek istediğinize emin misiniz?\nDavaya bağlı tüm profil bağlantıları ve suçlama kayıtları da silinecektir.")) return;
+  if (caseSaving || !confirm("Dava, kayıtlı iddianame, profil bağlantıları ve suçlama kayıtları silinecek. Devam edilsin mi?")) return;
   try {
-    await fetch(`/api/cases/${id}`, { method: "DELETE" });
-  } catch (e) {}
+    const res = await fetch(`/api/cases/${id}`, { method: "DELETE" });
+    if (!res.ok) throw Error();
+  } catch { return alert("Dava silinemedi."); }
   const data = loadData();
   data.cases = data.cases.filter((c) => c.id !== id);
   saveData(data);
@@ -589,6 +611,8 @@ async function deleteProfile(id) {
 }
 
 function editCase(c) {
+  if (caseSaving) return;
+  loadCaseDocument(String(c.id));
   caseFormTitle.textContent = `Düzenleniyor: ${c.title}`;
   caseFormReset.style.display = "inline-block";
   caseSubmitBtn.textContent = "Güncelle";
@@ -629,6 +653,8 @@ function editCase(c) {
 }
 
 function resetCaseForm() {
+  documentVersion = "new";
+  documentStatus.textContent = "";
   caseForm.reset();
   setInput(caseForm, "editId", "");
   caseFormTitle.textContent = "Dava Oluştur";
@@ -2231,6 +2257,12 @@ if (timelineSaveBtn) {
 
 caseForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (caseSaving) return;
+  const file = indictmentInput.files[0];
+  if (file && (!file.size || file.size > 50 * 1024 * 1024 || !/\.(pdf|docx|txt)$/i.test(file.name)))
+    return alert("En fazla 50 MB boyutunda bir PDF, DOCX veya TXT seçin.");
+  if (file && !documentVersion) return alert("Kayıtlı iddianame kontrol edilemedi. Davayı yeniden açın.");
+  if (file && documentVersion !== "new" && !confirm("Bu davanın kayıtlı iddianamesi değiştirilsin mi?")) return;
   const formData = new FormData(caseForm);
   const editId = formData.get("editId");
 
@@ -2259,6 +2291,8 @@ caseForm.addEventListener("submit", async (event) => {
     date: formData.get("acceptanceDate")
   };
 
+  caseSaving = caseSubmitBtn.disabled = caseFormReset.disabled = indictmentInput.disabled = true;
+  caseSubmitBtn.textContent = "Kaydediliyor…";
   try {
     let res;
     if (editId) {
@@ -2277,6 +2311,22 @@ caseForm.addEventListener("submit", async (event) => {
     if (res.ok) {
       const savedCase = await res.json();
       const caseId = editId || savedCase.id;
+      if (file) {
+        setInput(caseForm, "editId", caseId);
+        caseFormReset.style.display = "inline-block";
+        documentStatus.textContent = "İddianame yükleniyor…";
+        const upload = await fetch(documentPath(caseId) + "?name=" + encodeURIComponent(file.name), {
+          method:"PUT", headers:{"Content-Type":"application/octet-stream", "If-Match": documentVersion}, body:file
+        }).catch(() => null);
+        if (!upload?.ok) {
+          documentStatus.textContent = upload?.status === 409
+            ? "İddianame başka bir oturumda değişti. Davayı yeniden açın."
+            : "Dava kaydedildi, iddianame yüklenemedi. Tekrar deneyin.";
+          await sync();
+          return;
+        }
+        localStorage.setItem("dcc_admin_active_case", caseId);
+      }
 
       const officialNames = [
         { name: payload.indictment_prosecutor, role: "indictment_prosecutor" },
@@ -2304,10 +2354,13 @@ caseForm.addEventListener("submit", async (event) => {
         }
       }
     } else {
-      alert("Dava sunucuya kaydedilemedi. Lütfen tekrar giriş yapın.");
+      return alert("Dava sunucuya kaydedilemedi. Lütfen tekrar giriş yapın.");
     }
   } catch (err) {
-    alert("Sunucuya bağlantı hatası.");
+    return alert("Sunucuya bağlantı hatası.");
+  } finally {
+    caseSaving = caseSubmitBtn.disabled = caseFormReset.disabled = indictmentInput.disabled = false;
+    caseSubmitBtn.textContent = "Kaydet";
   }
 
   resetCaseForm();

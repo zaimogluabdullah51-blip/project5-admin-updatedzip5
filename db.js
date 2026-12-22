@@ -853,8 +853,7 @@ async function ensureColumn(table, column, type) {
   await run(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
 
-async function createCase(payload) {
-  const id = nanoid();
+async function createCase(payload, id = nanoid()) {
   const record = {
     id,
     title: payload.title,

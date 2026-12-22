@@ -1,5 +1,6 @@
 import express from "express";
 import { analyzeDefense } from "./defense-analysis.mjs";
+import { caseStorage, indictmentStore, registerIndictments } from "./case-indictments.mjs";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -73,6 +74,9 @@ const HF_SPLIT = process.env.HF_DATASET_SPLIT || "train";
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_READ_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "";
 const SUPABASE_WRITE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const storageClient = caseStorage(SUPABASE_URL, SUPABASE_WRITE_KEY);
+const indictments = storageClient && AUTH_SECRET !== "change-this-secret" && ADMIN_PASSWORD !== "admin135"
+  ? indictmentStore(storageClient) : null;
 const LOCAL_LEGAL_INDEX_DB_PATH = process.env.LEGAL_INDEX_DB_PATH || path.join(__dirname, "data", "legal-index.sqlite");
 const LOCAL_LEGAL_FULLTEXT_DB_PATH = process.env.LEGAL_FULLTEXT_DB_PATH
   || process.env.LEGAL_INDEX_FULLTEXT_DB_PATH
@@ -4801,6 +4805,12 @@ app.get("/admin", (req, res) => {
   res.redirect("/admin/index.html");
 });
 
+registerIndictments(app, express, requireAuthApi, indictments, async id => {
+  const row = await get("SELECT * FROM cases WHERE id = ?", [id]);
+  if (!row) return null;
+  return { ...row, tck_articles:parseJsonField(row.tck_articles, []), timeline_data:parseJsonField(row.timeline_data, {}) };
+});
+
 let analyzing = false;
 app.post("/api/admin/defense-analysis", requireAuthApi, async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -4829,6 +4839,9 @@ app.use("/admin", requireAuthPage, express.static(path.join(__dirname, "public",
 
 app.delete("/api/cases/:id", requireAuthApi, async (req, res) => {
   try {
+    if (indictments && await get("SELECT id FROM cases WHERE id = ?", [req.params.id])) {
+      await indictments.remove(req.params.id);
+    }
     await run("DELETE FROM case_officials WHERE case_id = ?", [req.params.id]);
     await run("DELETE FROM actions WHERE case_id = ?", [req.params.id]);
     await run("DELETE FROM case_people WHERE case_id = ?", [req.params.id]);
@@ -4859,6 +4872,15 @@ app.use(express.static(path.join(__dirname, "public"), {
 const port = process.env.PORT || 5000;
 
 init()
+  .then(async () => {
+    if (!indictments) return;
+    try {
+      const ids = new Set((await all("SELECT id FROM cases")).map(row => row.id));
+      await indictments.restore(ids, createCase);
+    } catch {
+      console.warn("Could not restore missing case records from private storage.");
+    }
+  })
   .then(() => {
     app.listen(port, process.env.HOST || "0.0.0.0", () => {
       console.log(`Server running on http://${process.env.HOST || "0.0.0.0"}:${port}`);

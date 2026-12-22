@@ -53,8 +53,11 @@ test("local files are scoped to case and person; merge leaves the profile unchan
         defense:[{category:"İsnadın açık reddi",speaker:"Müdafii",quote:"test"}]
       } : {charges:["1","2"].map(action=>({title:"Test",action,tck:"TCK 235",basis:"örnek"}))}});
     });
-    await page.setInputFiles("#defense-indictment", {name:"case.txt",mimeType:"text/plain",buffer:Buffer.from("örnek")});
-    await page.waitForSelector("#defense-remove:not([hidden])");
+    assert.equal(await page.locator("#profile-form #defense-indictment").count(),0);
+    assert.equal(await page.locator("#case-form #case-indictment").count(),1);
+    await page.route("**/api/admin/cases/case1/indictment*", route =>
+      route.fulfill(route.request().url().includes("download=1") ? {body:"örnek"} : {json:{name:"case.txt",version:"1"}}));
+    await page.locator("#active-case").dispatchEvent("cases-loaded");
     await page.click("#defense-inventory");
     await page.click("#defense-analyze");
     await page.waitForFunction(()=>document.querySelector("#parse-input").value.includes("SUÇLAMA 2"));
@@ -63,6 +66,6 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     assert.match(await page.inputValue("#parse-input"), /Müdafii.*"test"/);
     await select("two");
     assert.equal(await page.inputValue("#parse-input"), "");
-    assert.equal(await page.locator("#defense-stored").textContent(), "case.txt");
+    assert.match(await page.locator("#defense-stored").textContent(), /case.txt/);
   } finally { await browser.close(); }
 });

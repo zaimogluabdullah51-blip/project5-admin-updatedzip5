@@ -21,6 +21,7 @@
     "hf:cache": "python3 scripts/download-hf-parquet-shards.py"
   },
   "dependencies": {
+    "@supabase/storage-js": "^2.121.0",
     "express": "^4.22.1",
     "mammoth": "^1.13.1",
     "nanoid": "^5.1.6",

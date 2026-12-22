@@ -34,6 +34,10 @@
           <form id="case-form">
             <input type="hidden" name="editId" />
             <label>Dava başlığı<input name="title" required /></label>
+            <label>Dava iddianamesi (PDF, DOCX, TXT · en fazla 50 MB)
+              <input id="case-indictment" type="file" accept=".pdf,.docx,.txt">
+            </label>
+            <span class="muted" id="case-document-status" role="status"></span>
             <label>İddianame Özeti<textarea name="summary" rows="3"></textarea></label>
             <div class="form-grid">
               <label>Soruşturma No<input name="sorusturmaNo" placeholder="Örn: 2024/12345" /></label>
@@ -97,12 +101,7 @@
               </div>
               <fieldset id="defense-work">
                 <legend>Belgeden profil hazırla</legend>
-                <label>Dava iddianamesi (PDF, DOCX, TXT)
-                  <input id="defense-indictment" type="file" accept=".pdf,.docx,.txt">
-                </label>
-                <span id="defense-stored"></span>
-                <button type="button" class="btn ghost" id="defense-remove" hidden>İddianameyi kaldır</button>
-                <p>İddianame seçili dava için bu tarayıcıda saklanır. Ortak cihazda kullanmayın.</p>
+                <p id="defense-stored" role="status"></p>
                 <label>Savunma ekle (PDF, DOCX, TXT)
                   <input type="file" multiple accept=".pdf,.docx,.txt" id="defense-files">
                 </label>

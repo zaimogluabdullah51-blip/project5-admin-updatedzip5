@@ -171,38 +171,31 @@ function invalidate() {
   el("analyze").hidden = true;
   status("");
 }
+const endpoint = id => "/api/admin/cases/" + encodeURIComponent(id) + "/indictment";
+async function caseInfo(id) {
+  const res = await fetch(endpoint(id));
+  if (!res.ok) throw Error("Dava iddianamesine erişilemedi.");
+  return res.json();
+}
 async function showCase() {
   const id = active.value;
-  if (savedCase === id) return;
-  invalidate();
-  savedCase = id;
-  el("stored").textContent = "";
-  el("remove").hidden = true;
+  if (savedCase !== id) {
+    invalidate();
+    clearGenerated();
+    savedCase = id;
+  }
+  const label = el("stored");
+  label.textContent = id ? "İddianame kontrol ediliyor…" : "Dava seçin.";
+  if (!id) return;
   try {
-    const [file] = await documents(["indictment", id]) || [];
+    const info = await caseInfo(id);
     if (active.value !== id) return;
-    el("stored").textContent = file?.name || "İddianame eklenmedi.";
-    el("remove").hidden = !file;
-  } catch { status("Yerel iddianame açılamadı."); }
+    if (session && session.version !== info?.version) invalidate();
+    label.textContent = info ? "Dava iddianamesi: " + info.name : "İddianame yok. Davalar bölümünden ekleyin.";
+  } catch (err) {
+    if (active.value === id) label.textContent = err.message;
+  }
 }
-async function storeCase(file) {
-  const id = active.value;
-  if (!id) return status("Önce dava seçin.");
-  if (file && (!file.size || !/\.(pdf|txt|docx)$/i.test(file.name))) return status("Geçerli bir belge seçin.");
-  if (!el("remove").hidden && !confirm("Bu tarayıcıdaki mevcut iddianame " + (file ? "değiştirilsin mi?" : "kaldırılsın mı?"))) return;
-  invalidate();
-  try {
-    await documents(["indictment", id], file ? [file] : []);
-    savedCase = null;
-    await showCase();
-  } catch { status("İddianame kaydedilemedi. Tarayıcı depolama alanını kontrol edin."); }
-}
-el("indictment").onchange = event => {
-  const file = event.target.files[0];
-  event.target.value = "";
-  if (file) storeCase(file);
-};
-el("remove").onclick = () => storeCase(null);
 active.addEventListener("cases-loaded", showCase);
 active.addEventListener("change", showCase);
 name.addEventListener("input", invalidate);
@@ -248,8 +241,14 @@ el("inventory").onclick = () => {
   run(async signal => {
     const id = active.value, person = name.value.trim();
     if (!id || !person || !files.length) throw Error("Dava seçin, ad soyad girin ve savunma ekleyin.");
-    const [file] = await documents(["indictment", id]) || [];
-    if (!file) throw Error("Davanın iddianamesini ekleyin.");
+    const info = await caseInfo(id);
+    if (!info) throw Error("Davalar bölümünden iddianame ekleyin.");
+    if (id !== active.value || signal.aborted) return;
+    el("stored").textContent = "Dava iddianamesi: " + info.name;
+    status("Dava iddianamesi alınıyor…");
+    const download = await fetch(endpoint(id) + "?download=1", {signal, headers:{"If-Match":info.version}});
+    if (!download.ok) throw Error("İddianame alınamadı. Dava seçimini kontrol edin.");
+    const file = new File([await download.blob()], info.name);
     status("Belgeler okunuyor…");
     let partial = false;
     async function read(file, label) {
@@ -259,7 +258,7 @@ el("inventory").onclick = () => {
       if (!pages.some(Boolean)) throw Error(label + " okunamadı. Metin veya OCR gerekli.");
       return pages.map((text,i) => ({text, ref:label + (/\.pdf$/i.test(file.name) ? " s. " + (i+1) : "")})).filter(p=>p.text);
     }
-    const s = {id,person,indictment:await read(file,"İddianame"), defense:[]};
+    const s = {id,person,version:info.version,indictment:await read(file,"İddianame"), defense:[]};
     for (const [i,f] of files.entries()) s.defense.push(...await read(f,"Savunma " + (i+1)));
     const chars = pages => pages.reduce((n,p)=>n+p.text.length,0);
     partial ||= chars(s.indictment)>65000 || chars(s.defense)>45000;
@@ -284,6 +283,7 @@ el("inventory").onclick = () => {
 };
 el("analyze").onclick = () => run(async signal => {
   const s = session, chosen = s.items.filter(x=>x.check.checked);
+  if ((await caseInfo(s.id))?.version !== s.version) throw Error("İddianame değişti. Eylemleri yeniden listeleyin.");
   if (!chosen.length) throw Error("En az bir suçlama seçin.");
   const previous = parser.value;
   if (previous.trim() && !confirm("Analiz tamamlandığında ayrıştırma alanındaki metin değiştirilsin mi?")) return;
