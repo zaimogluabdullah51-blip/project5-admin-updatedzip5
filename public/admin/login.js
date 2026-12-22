@@ -20,7 +20,7 @@ form.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    window.location.href = "/admin/";
+    window.location.replace("/admin/");
   } catch (err) {
     errorEl.textContent = err.message;
   }

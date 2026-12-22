@@ -8,9 +8,6 @@ function cleanName(str) {
   return s.trim();
 }
 
-const loginScreen = document.getElementById("login-screen");
-const loginForm = document.getElementById("login-form");
-const loginError = document.getElementById("login-error");
 const menuItems = document.querySelectorAll(".menu-item[data-tab]");
 const tabPanels = {
   cases: document.getElementById("tab-cases"),
@@ -2139,27 +2136,6 @@ function renderParseResults(parsed) {
   parseResults.innerHTML = "";
 }
 
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const formData = new FormData(loginForm);
-  const username = formData.get("username");
-  const password = formData.get("password");
-  try {
-    const res = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password })
-    });
-    if (res.ok) {
-      localStorage.setItem("dcc_admin_authed", "1");
-      loginScreen.style.display = "none";
-    } else {
-      loginError.textContent = "Hatalı kullanıcı adı veya şifre.";
-    }
-  } catch (err) {
-    loginError.textContent = "Sunucuya bağlanılamadı.";
-  }
-});
 
 menuItems.forEach((btn) => {
   btn.addEventListener("click", () => setSection(btn.dataset.tab));
@@ -2481,21 +2457,6 @@ function formatDateForInput(dateStr) {
   return dateStr;
 }
 
-async function initAuth() {
-  const localAuthed = localStorage.getItem("dcc_admin_authed") === "1";
-  if (localAuthed) {
-    try {
-      const res = await fetch("/api/me");
-      const data = await res.json();
-      if (data.authed) {
-        loginScreen.style.display = "none";
-        return;
-      }
-    } catch (e) {}
-    localStorage.removeItem("dcc_admin_authed");
-  }
-  loginScreen.style.display = "grid";
-}
 
 const nameInput = profileForm.querySelector('[name="name"]');
 setupAutocomplete(nameInput, (query) => {
@@ -3361,6 +3322,5 @@ if (tckAdminBulkImportBtn) {
   });
 }
 
-initAuth();
 loadTckDefinitions();
 sync();
