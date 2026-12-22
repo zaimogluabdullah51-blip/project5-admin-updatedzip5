@@ -34,25 +34,65 @@ export function charges(text) {
   });
 }
 
+const detailExample = `🚨 SUÇLAMA 1: İhaleye Fesat Karıştırma (Gizli Bilgi Sızdırma)
+
+EYLEM: Eylem 39
+
+TCK: TCK 235
+
+
+İDDİA: İhalelere ait yaklaşık maliyet icmal tablolarını ve gizli teknik puanlama kriterlerini, kurum danışmanı Mustafa Mutlu üzerinden örgüt lideri Aziz İhsan Aktaş’a ulaştırarak örgüt firmalarına haksız avantaj sağlamak.
+
+
+DELİLLER:
+
+Fiyat Farkı Tespiti: İhale konusu yazılımın piyasa değerinin çok üzerinde bir bedelle ihale edildiğine dair bilirkişi ve denetim bulguları.
+
+
+İlknur Irmak İmzalı Ödeme Belgesi: 50.000.000 TL bedelli, 31.12.2024 tarihli çekin sanık şirketine ödenmesine dair resmi kayıt.
+
+
+Savunma
+
+
+"Eşime ve aileme yönelik tehdit boyutuna varan tacizleri bertaraf etmek için görüştüm; rüşvet almak değil, Aktaş'ın olay çıkarmasını engellemek amacıyla yapılmış bir 'iade-i ziyarettir'."
+
+
+"75 Milyon TL'lik ödemenin onay süreçleri 15-20 gün önceden başlamıştır. Bir telefonla anlık ödeme yapıldığı iddiası teknik olarak imkansız ve mesnetsizdir."
+
+
+"Bankadan bu miktarda parayı çekmek için 1 gün önceden haber verilmelidir. Paranın çekilme saati görüşmeden öncedir, bu da teslim iddiasını kronolojik olarak çürütmektedir."
+
+
+👥 OLAYLA DAHLİ OLANLAR:
+
+
+Ceyhan Kayhan (Sanık): Parayı elden teslim aldığı iddia edilen kamu görevlisi.
+
+
+Savaş Çetinkaya (Sanık/İtirafçı): Parayı hakediş karşılığı elden verdiğini beyan eden iş insanı.`;
+
 export function detail(person, header) {
   return `${scope(person)}
-Sadece aşağıdaki tek suçlamayı, diğer yanıtları esas almadan, iddianame ve savunma belgelerinden yeniden incele. Kişi, isnat, eylem veya sevk uyuşmuyorsa blok üretme; "KONTROL GEREKLİ" ile başlayıp çelişkiyi kaynakla bildir.
-Yanıta aşağıdaki KİŞİ satırı ve üç başlık satırını aynen alarak başla. Sonra dört bölümü sırayla doldur. Markdown biçimlendirmesi kullanma.
-
-KİŞİ: ${person}
+${person} hakkında ilk aşamadan alınan şu tek suçlamayı iddianame ve savunma belgelerinden yeniden incele:
 ${header}
 
-İDDİA: [Savcılığın bu kişiye ne isnat ettiğini iddia olarak aktar. Kaynak göster.]
-DELİLLER:
-[Her delil için ayrı paragraf: kısa başlık, iddia ile bağlantısı, kaynak. İddianamede anılan belgeyi bizzat incelemiş gibi yazma.]
-SAVUNMA:
-[Her ayrı pasaj için: 3-4 kelimelik konu özeti (Kendisi): "Birebir alıntı" [belge, s. N]]
-[Avukatı konuşuyorsa: 3-4 kelimelik konu özeti (Müdafii): "Birebir alıntı" [belge, s. N]]
-👥 OLAYLA DAHLİ OLANLAR:
-[Ad soyad (belgedeki sıfat): Bu isnatla bağlantısı ve kaynak. Adının geçmesi suçluluk değildir.]
+Yanıtı TAM OLARAK aşağıdaki örneğin formatında ver. Başlıkları, sırasını, emojileri ve paragraf düzenini koru. Örnek yalnızca biçim içindir. Örnekteki kişiler, olaylar, numaralar, deliller ve alıntılar hedef dosyanın verisi değildir. Bunları örnekten kopyalama.
 
-Savunma başlığını yalnız bir kez yaz. Her alıntıyı ayrı paragrafta ver; özeti tırnak dışında tut. Konuşanın sözlerini, tekrarlarını, olumsuzlukları ve yazımı değiştirme; kesme, birleştirme veya dolaylı anlatımı alıntıya dönüştürme. Kişinin kendi sözlerine öncelik ver. Müdafiin aktardığı sözleri kişinin doğrudan beyanı sayma. Konuşan belirsizse "KONTROL GEREKLİ" bildir. Genel reddi açık bağlantı yoksa bu isnada bağlama. Özgü savunma yoksa yalnız şu cümleyi yaz: ${missing}
-Her kaynakta belge ve PDF sayfasını, sayfa yoksa bölüm ve paragrafı belirt. Diğer bölümlerde dayanak yoksa "İncelenen belgelerde bulunamadı." yaz. Her alıntı ile isim, tutar ve tarihleri asıl belgeyle tekrar karşılaştır.`;
+--- BİÇİM ÖRNEĞİ ---
+${detailExample}
+--- ÖRNEK SONU ---
+
+Gerçek yanıtın için kurallar:
+Kişi, isnat, eylem veya sevk uyuşmuyorsa blok üretme; "KONTROL GEREKLİ" ile başlayıp çelişkiyi kaynakla bildir.
+İlk satıra yalnızca doğrulama için "KİŞİ: ${person}" yaz. Ardından örnekteki ilk üç satır yerine aşağıdaki gerçek başlıkları değiştirmeden, aralarında boş satır bırakarak kullan:
+${header.split("\n").join("\n\n")}
+
+İDDİA: Savcılığın bu kişiye isnadını iddia olarak aktar.
+DELİLLER: Her delili ayrı paragrafta kısa başlık ve bu isnatla bağlantısıyla ver. İddianamede anılan belgeyi bizzat incelemiş gibi yazma.
+Savunma başlığını örnekteki gibi bir kez yaz. Her alıntıyı ayrı paragrafta ver. Her alıntının başına 3-4 kelimelik konu özeti ve konuşanı, sonuna kaynağı ekle: Konu özeti buraya (Kendisi): "Birebir alıntı" [belge, s. N]. Avukatı konuşuyorsa (Müdafii) yaz. Konuşanın sözlerini, tekrarlarını, olumsuzlukları ve yazımı değiştirme; kesme, birleştirme veya dolaylı anlatımı alıntıya dönüştürme. Kişinin kendi sözlerine öncelik ver. Müdafiin aktardığı sözleri kişinin doğrudan beyanı sayma. Konuşan belirsizse "KONTROL GEREKLİ" bildir. Genel reddi açık bağlantı yoksa bu isnada bağlama. Özgü savunma yoksa yalnız şu cümleyi yaz: ${missing}
+Olayla dahli olanlar bölümünde yalnız ilgili kişileri, belgedeki sıfatlarını ve bu isnatla bağlantılarını ayrı paragraflarda yaz.
+Her bölümde kaynağı belge ve PDF sayfasıyla, sayfa yoksa bölüm ve paragrafla belirt. Diğer bölümlerde dayanak yoksa "İncelenen belgelerde bulunamadı." yaz. Her alıntı ile isim, tutar ve tarihleri asıl belgeyle tekrar karşılaştır. Örnekteki madde sayılarını taklit etme. Markdown, önsöz veya sonsöz ekleme.`;
 }
 
 export function merge(person, headers, answers) {
@@ -63,7 +103,7 @@ export function merge(person, headers, answers) {
     const [who, ...lines] = clean(answer).split("\n");
     if (who.trim() !== `KİŞİ: ${person}` || answer.includes("KONTROL GEREKLİ")) throw Error("Kişi veya kaynak kontrolü gerekli.");
     const block = lines.join("\n").trim();
-    const parts = block.match(/^([\s\S]*?)^İDDİA:\s*([\s\S]*?)^DELİLLER:\s*([\s\S]*?)^SAVUNMA:\s*([\s\S]*?)^👥 OLAYLA DAHLİ OLANLAR:\s*([\s\S]*)$/mu);
+    const parts = block.match(/^([\s\S]*?)^İDDİA:\s*([\s\S]*?)^DELİLLER:\s*([\s\S]*?)^(?:SAVUNMA:|Savunma[ \t]*$)\s*([\s\S]*?)^👥 OLAYLA DAHLİ OLANLAR:\s*([\s\S]*)$/mu);
     if (!parts || parts.slice(2).some(s => !s.trim()) || block.split("🚨").length !== 2) throw Error("Eksik veya karışmış suçlama bölümleri.");
     const header = parts[1].split("\n").map(s => s.trim()).filter(Boolean).join("\n");
     if (!headers.includes(header) || byHeader.has(header)) throw Error("Başlık, eylem veya TCK eşleşmedi ya da yanıt tekrarlandı.");

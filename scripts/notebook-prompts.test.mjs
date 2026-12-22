@@ -35,6 +35,24 @@ test("one prompt per charge, including shared actions", () => {
   assert.equal(merge(person, list, [...answers].reverse()), answers.map(a => a.slice(a.indexOf("🚨"))).join("\n\n"));
 });
 
+test("detail keeps the full format example separate from each person's charge", () => {
+  const prompts = list.map((header,i) => detail("Kişi " + i, header));
+  const examples = prompts.map((prompt,i) => {
+    assert.ok(prompt.includes("KİŞİ: Kişi " + i));
+    assert.ok(prompt.includes(list[i]));
+    assert.ok(!prompt.includes(list[1-i]));
+    assert.match(prompt, /TAM OLARAK/);
+    const sample = prompt.split("--- BİÇİM ÖRNEĞİ ---")[1].split("--- ÖRNEK SONU ---")[0];
+    assert.match(sample, /Eylem 39[\s\S]*TCK 235[\s\S]*İDDİA:[\s\S]*DELİLLER:[\s\S]*Fiyat Farkı Tespiti[\s\S]*İlknur Irmak[\s\S]*Savunma[\s\S]*OLAYLA DAHLİ OLANLAR:[\s\S]*Ceyhan Kayhan[\s\S]*Savaş Çetinkaya/);
+    assert.equal(sample.match(/^"/gm).length, 3);
+    return sample;
+  });
+  assert.equal(examples[0], examples[1]);
+  assert.ok(!inventory(person).includes("Eylem 39"));
+  const formatted = answers.map(a => a.replace("SAVUNMA:", "Savunma"));
+  assert.equal(merge(person, list, formatted), formatted.map(a => a.slice(a.indexOf("🚨"))).join("\n\n"));
+});
+
 test("reject missing, duplicate, misattributed and unlabelled answers", () => {
   assert.throws(() => merge(person, list, answers.slice(1)));
   assert.throws(() => merge(person, list, [answers[0], answers[0]]));
