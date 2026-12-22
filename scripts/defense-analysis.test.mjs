@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeDefense } from "../defense-analysis.mjs";
-import { context } from "../public/admin/analysis-text.mjs";
+import { batches, combine } from "../public/admin/analysis-text.mjs";
 
-test("a large first file leaves room for matches from attachments", () => {
-  const pages = [{documentId:"a",text:("Ada"+".".repeat(4000)).repeat(40)},
-    {documentId:"b",text:"Ada ikinci belge"}];
-  assert.ok(context(pages,"Ada",null,65000).some(p=>p.documentId==="b"));
+test("all pages, even without names, survive bounded JSON requests", () => {
+  const texts = ["başlangıç", "İddia ve deliller ".repeat(75000), "son ek"];
+  const parts = batches(texts.map(text=>({text})));
+  assert.ok(parts.length > 3);
+  assert.equal(parts.flat().join(""),texts.join(""));
+  assert.ok(parts.every(part=>Buffer.byteLength(JSON.stringify(part))<=340002));
 });
 
 test("reject quotations not found in defense, even when in indictment", async () => {
@@ -21,10 +23,14 @@ test("reject quotations not found in defense, even when in indictment", async ()
   assert.equal((await analyzeDefense(input,null,mock)).defense[0].quote,"Hayır.");
 });
 
-test("long files include selected action and name without matching action prefixes", () => {
-  const pages = [{text:"Eylem 390"+".".repeat(90000)+"EYLEM: 39"+".".repeat(90000)+"İSMAİL"}];
-  const result = context(pages,"İsmail","39",65000).map(p=>p.text).join(" ");
-  assert.match(result,/EYLEM: 39/);
-  assert.match(result,/İSMAİL/);
-  assert.doesNotMatch(result,/390/);
+test("merge repeated sources without dropping distinct actions or speakers", () => {
+  const c = {title:"Test",action:"1",tck:"235",basis:"A"};
+  const charges = combine([{charges:[c]},{charges:[c,{...c,action:"2"}]}],false).charges;
+  assert.equal(charges.length,2);
+  const a = {claim:"A",evidence:[{basis:"B"}],people:[],defense:[{speaker:"Kendisi",quote:"C"}]};
+  const b = {...a,claim:"",defense:[{speaker:"Müdafii",quote:"C"}]};
+  const result = combine([a,b],true);
+  assert.equal(result.claim,"A");
+  assert.equal(result.evidence.length,1);
+  assert.equal(result.defense.length,2);
 });

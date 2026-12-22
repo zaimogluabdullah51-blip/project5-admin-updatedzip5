@@ -4823,7 +4823,7 @@ app.post("/api/admin/defense-analysis", requireAuthApi, async (req, res) => {
   const controller = new AbortController();
   res.once("close", () => controller.abort());
   try {
-    res.json(await analyzeDefense(req.body, AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])));
+    res.json(await analyzeDefense(req.body, AbortSignal.any([controller.signal, AbortSignal.timeout(300000)])));
   } catch (error) {
     if (!res.destroyed) res.status(422).json({ error: error.userMessage || "Analiz tamamlanamadı. API erişimini ve belgeyi kontrol edin." });
   } finally { analyzing = false; }

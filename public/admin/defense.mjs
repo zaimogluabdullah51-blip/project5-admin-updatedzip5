@@ -148,7 +148,7 @@ el("next").onclick = () => {
   } catch (error) { el("feedback").textContent = error.message; }
 };
 
-import { extract, context, header, block } from "./analysis-text.mjs";
+import { extract, batches, combine, header, block } from "./analysis-text.mjs";
 
 const parser = document.getElementById("parse-input");
 function clearGenerated() {
@@ -225,22 +225,29 @@ async function run(task) {
 el("stop").onclick = () => pending?.abort();
 
 async function ask(s, signal, charge) {
-  signal.throwIfAborted();
-  if (s.person !== name.value.trim() || s.id !== active.value) throw Error("Kişi veya dava değişti.");
-  const indictment = context(s.indictment, s.person, charge?.action, 65000);
-  const defense = context(s.defense, s.person, charge?.action, 45000);
-  if (charge && !indictment.some(p => p.text.includes(charge.basis))) {
-    indictment.push({text: charge.basis});
+  const results = [];
+  for (let i=0; i<s.count; i++) {
+    signal.throwIfAborted();
+    if (s.person !== name.value.trim() || s.id !== active.value) throw Error("Kişi veya dava değişti.");
+    status((charge ? "Eylem " + charge.action : "Eylemler listeleniyor") + " · Bölüm " + (i+1) + "/" + s.count);
+    const indictment = [...s.parts[i % s.parts.length]];
+    const defense = s.replies[i] || [];
+    if (charge && !indictment.some(text=>text.includes(charge.basis))) indictment.push(charge.basis);
+    results.push(await requestPart(s.person, indictment, defense, charge, signal));
   }
+  return {result:combine(results,!!charge), defense:s.defense};
+}
+
+async function requestPart(person, indictment, defense, charge, signal) {
   const response = await fetch("/api/admin/defense-analysis", {
     method: "POST", signal, headers: {"Content-Type":"application/json","X-Defense-Analysis":"1"},
-    body: JSON.stringify({ person:s.person, indictment:indictment.map(p=>p.text), defense:defense.map(p=>p.text), charge })
+    body: JSON.stringify({ person, indictment, defense, charge })
   });
   if (response.status === 401) throw Error("Yeniden giriş yapın.");
   const result = await response.json();
   signal.throwIfAborted();
   if (!response.ok) throw Error(result.error || "Analiz başarısız.");
-  return {result, defense};
+  return result;
 }
 
 el("inventory").onclick = () => {
@@ -253,11 +260,11 @@ el("inventory").onclick = () => {
     if (id !== active.value || signal.aborted) return;
     el("stored").textContent = documentNames(info);
     status("Belgeler okunuyor…");
-    let partial = false;
+    const unreadable = [];
     async function read(file, label) {
       const pages = await extract(file);
       signal.throwIfAborted();
-      if (pages.some(p => !p)) partial = true;
+      pages.forEach((p,i)=>{ if (!p) unreadable.push(label + " s. " + (i+1)); });
       if (!pages.some(Boolean)) throw Error(label + " okunamadı. Metin veya OCR gerekli.");
       return pages.map((text,i) => ({text, ref:label + (/\.pdf$/i.test(file.name) ? " s. " + (i+1) : "")})).filter(p=>p.text);
     }
@@ -271,14 +278,15 @@ el("inventory").onclick = () => {
       for (const page of pages) s.indictment.push({...page, documentId:doc.id});
     }
     for (const [i,f] of files.entries()) s.defense.push(...await read(f,"Savunma " + (i+1)));
-    const chars = pages => pages.reduce((n,p)=>n+p.text.length,0);
-    partial ||= chars(s.indictment)>65000 || chars(s.defense)>45000;
-    s.note = partial ? "Kısmi tarama: uzun belgelerde ad/eylem çevresi kullanıldı veya metinsiz sayfalar atlandı. Liste eksik olabilir. " : "";
-    status("1/2 · Eylemler listeleniyor…");
+    if (unreadable.length) throw Error("Metinsiz sayfa sayısı: " + unreadable.length + ". OCR veya boş sayfa kontrolü gerekli: " + unreadable.slice(0,5).join(", "));
+    s.parts = batches(s.indictment);
+    s.replies = batches(s.defense);
+    s.count = Math.max(s.parts.length,s.replies.length);
+    if (s.count > 1 && !confirm("Tüm belgelerin metni OpenAI’a gönderilecek. Listeleme için " + s.count + " ücretli API isteği yapılsın mı?")) return status("Analiz başlatılmadı.");
     const {result} = await ask(s, signal);
-    if (!result.charges.length) return status(s.note + "Açık isnat bulunamadı.");
+    if (!result.charges.length) return status("Açık isnat bulunamadı.");
     session = s;
-    el("review").textContent = s.note + "İddianameyle karşılaştırın. Seçilen her suçlama için ayrı bir API isteği gönderilir.";
+    el("review").textContent = "İddianameyle karşılaştırın. Seçilen her suçlama için ayrı bir API isteği gönderilir.";
     s.items = result.charges.map((charge,i) => {
       const label = document.createElement("label"), check = document.createElement("input");
       check.type = "checkbox";
@@ -298,6 +306,8 @@ el("analyze").onclick = () => run(async signal => {
   if (!chosen.length) throw Error("En az bir suçlama seçin.");
   const previous = parser.value;
   if (previous.trim() && !confirm("Analiz tamamlandığında ayrıştırma alanındaki metin değiştirilsin mi?")) return;
+  const requests = chosen.filter(item=>!item.answer).length * s.count;
+  if (s.count > 1 && requests && !confirm("Seçilen suçlamalar için toplam " + requests + " ücretli API isteği yapılsın mı?")) return;
   const blocks = [];
   for (const [i,item] of chosen.entries()) {
     status("2/2 · Suçlama " + (i+1) + " / " + chosen.length);
@@ -309,6 +319,6 @@ el("analyze").onclick = () => run(async signal => {
   parser.dataset.generated = "true";
   parser.value = "👤 SANIK: " + s.person + "\n\n⚖️ SAVCILIK SUÇLAMALARI:\n" +
     chosen.map(x=>x.answer.result.claim).join("\n") + "\n\n" + blocks.join("\n\n");
-  status(s.note + "Taslak hazır. Konuşanları, eylemleri ve alıntıları kaynakla karşılaştırıp Ayrıştır’a basın. Henüz kaydedilmedi.");
+  status("Taslak hazır. Konuşanları, eylemleri ve alıntıları kaynakla karşılaştırıp Ayrıştır’a basın. Henüz kaydedilmedi.");
   parser.focus();
 });

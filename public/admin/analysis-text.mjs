@@ -24,45 +24,46 @@ export async function extract(file) {
 }
 
 // Keep page origins local; never send filenames to the model.
-export function context(pages, person, action, budget) {
-  if (pages.reduce((n,p) => n + p.text.length, 0) <= budget) return pages;
-  const fold = s => s.toLocaleLowerCase("tr").replace(/ı/g, "i");
-  const terms = [fold(person)];
-  if (/^\d+$/.test(action)) terms.unshift("eylem " + action, "eylem:" + action, "eylem: " + action);
-  const groups = new Map();
-  for (const term of terms) {
-    for (const page of pages) {
-      const text = fold(page.text);
-      let i = text.indexOf(term);
-      while (i >= 0) {
-        if (term === terms.at(-1) || !/\d/.test(text[i + term.length])) {
-          if (!groups.has(page.documentId)) groups.set(page.documentId, []);
-          const group = groups.get(page.documentId);
-          if (group.length >= 5000) break;
-          group.push({page, i});
-        }
-        i = text.indexOf(term, i + term.length);
-      }
+// Bound each JSON request in bytes, never the total amount of evidence.
+export function batches(pages, limit = 340000) {
+  const encoder = new TextEncoder();
+  const groups = [];
+  let group = [], bytes = 0;
+  function add(text) {
+    const size = encoder.encode(JSON.stringify(text)).length + 1;
+    if (size > limit) {
+      let mid = Math.floor(text.length / 2);
+      if (/[\uDC00-\uDFFF]/.test(text[mid])) mid++;
+      const space = text.lastIndexOf(" ", mid);
+      if (space > mid / 2) mid = space;
+      add(text.slice(0,mid));
+      add(text.slice(mid));
+      return;
     }
+    if (bytes + size > limit) {
+      groups.push(group);
+      group = [];
+      bytes = 0;
+    }
+    group.push(text);
+    bytes += size;
   }
-  if (!groups.size) throw Error("Uzun belgede ad veya eylem bulunamadı. İlgili bölümü ayrı yükleyin.");
-  // Interleave hits so a long first document cannot crowd out later attachments.
-  const windows = [];
-  for (let index = 0; ; index++) {
-    const before = windows.length;
-    for (const group of groups.values()) if (group[index]) windows.push(group[index]);
-    if (windows.length === before) break;
-  }
-  const parts = [];
-  let left = budget;
-  const radius = Math.max(900, Math.min(7000, Math.floor(budget / windows.length / 2)));
-  for (const {page,i} of windows) {
-    const text = page.text.slice(Math.max(0,i-radius),i+radius);
-    if (text.length > left || parts.some(p => p.text.includes(text))) continue;
-    parts.push({...page,text});
-    left -= text.length;
-  }
-  return parts;
+  for (const page of pages) add(page.text);
+  if (group.length) groups.push(group);
+  return groups;
+}
+
+export function combine(results, detail) {
+  const unique = (field,key) => [...new Map(results.flatMap(r=>r[field]).map(v=>[key(v),v])).values()];
+  if (!detail) return {charges:unique("charges", c=>JSON.stringify([
+    c.action,c.tck,c.title,c.action === "Belirtilmemiş" ? c.basis : ""
+  ]))};
+  return {
+    claim:[...new Set(results.map(r=>r.claim.trim()).filter(Boolean))].join(" "),
+    evidence:unique("evidence", e=>e.basis),
+    defense:unique("defense", d=>JSON.stringify([d.speaker,d.quote])),
+    people:unique("people", p=>JSON.stringify([p.name,p.role,p.involvement]))
+  };
 }
 
 export function header(c, i) {

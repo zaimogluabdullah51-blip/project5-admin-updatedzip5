@@ -55,16 +55,28 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     });
     assert.equal(await page.locator("#profile-form #defense-indictment").count(),0);
     assert.equal(await page.locator("#case-form #case-indictment").count(),1);
-    await page.route("**/api/admin/cases/case1/indictment*", route =>
-      route.fulfill(route.request().url().includes("download=1")
-        ? {body:route.request().url().includes("document=b") ? "ikinci" : "örnek"}
-        : {json:{documents:[{id:"a",name:"case.txt"},{id:"b",name:"ek.txt"}],version:"1"}}));
+    const texts = ["örnek","ikinci","üçüncü".repeat(60000),"dördüncü","beşinci"];
+    page.on("dialog",dialog=>dialog.accept());
+    const documents = texts.map((_,i)=>({id:String(i),name:i ? "ek"+i+".txt" : "case.txt"}));
+    const downloads = [];
+    await page.route("**/api/admin/cases/case1/indictment*", route => {
+      const query = new URL(route.request().url()).searchParams;
+      if (!query.has("download")) return route.fulfill({json:{documents,version:"1"}});
+      const id = query.get("document");
+      downloads.push(id);
+      return route.fulfill({body:texts[id]});
+    });
     await page.locator("#active-case").dispatchEvent("cases-loaded");
     await page.click("#defense-inventory");
     await page.click("#defense-analyze");
     await page.waitForFunction(()=>document.querySelector("#parse-input").value.includes("SUÇLAMA 2"));
-    assert.deepEqual(calls.map(c=>c.charge?.action), [undefined,"1","2"]);
-    assert.ok(calls.every(c=>c.indictment.join("|")==="örnek|ikinci" && c.defense[0]==="test"));
+    assert.deepEqual(downloads,documents.map(doc=>doc.id));
+    for (const action of [undefined,"1","2"]) {
+      const scan = calls.filter(c=>c.charge?.action===action);
+      assert.ok(scan.length>1);
+      assert.deepEqual(scan.flatMap(c=>c.defense),["test"]);
+      assert.equal(scan.flatMap((c,i)=>action && i ? c.indictment.slice(0,-1) : c.indictment).join(""),texts.join(""));
+    }
     assert.match(await page.inputValue("#parse-input"), /Müdafii.*"test"/);
     await select("two");
     assert.equal(await page.inputValue("#parse-input"), "");
