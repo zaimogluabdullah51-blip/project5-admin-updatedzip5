@@ -1,5 +1,3 @@
-import { inventory, charges, detail, merge } from "./notebook-prompts.mjs";
-
 const el = id => document.getElementById("defense-" + id);
 const form = document.getElementById("profile-form");
 const active = document.getElementById("active-case");
@@ -55,7 +53,6 @@ function draw() {
 
 async function selectProfile() {
   const ticket = ++generation;
-  resetAnalysis();
   files = [];
   dirty = false;
   draw();
@@ -112,59 +109,6 @@ window.prepareDefenseSave = caseId => {
 form.addEventListener("profile-selected", selectProfile);
 form.addEventListener("reset", () => queueMicrotask(selectProfile));
 active.addEventListener("change", selectProfile);
-
-let person, headers, answers;
-const output = el("output").querySelector("textarea");
-function resetAnalysis() {
-  person = "";
-  headers = [];
-  answers = [];
-  el("steps").hidden = el("output").hidden = true;
-  el("answer").value = el("prompt").value = output.value = "";
-  el("feedback").textContent = "";
-}
-name.addEventListener("input", resetAnalysis);
-el("start").onclick = () => {
-  if (!name.value.trim()) return name.focus();
-  if (!el("steps").hidden && !confirm("Mevcut analiz sıfırlansın mı?")) return;
-  resetAnalysis();
-  person = name.value.trim();
-  el("prompt").value = inventory(person);
-  el("label").textContent = "NotebookLM yanıtı: suçlama listesi";
-  el("next").textContent = "Suçlamaları sırayla incele";
-  el("steps").hidden = false;
-};
-el("copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(el("prompt").value);
-    el("feedback").textContent = "Sorgu kopyalandı.";
-  } catch {
-    el("prompt").select();
-    el("feedback").textContent = "Sorguyu elle kopyalayın.";
-  }
-};
-el("next").onclick = () => {
-  try {
-    if (!person || person !== name.value.trim()) throw Error("Kişi değişti. Analizi yeniden başlatın.");
-    const text = el("answer").value;
-    if (!headers.length) {
-      headers = charges(text);
-    } else {
-      merge(person, [headers[answers.length]], [text]);
-      answers.push(text);
-    }
-    el("feedback").textContent = el("answer").value = "";
-    if (answers.length === headers.length) {
-      output.value = merge(person, headers, answers);
-      el("steps").hidden = true;
-      el("output").hidden = false;
-      return;
-    }
-    el("prompt").value = detail(person, headers[answers.length]);
-    el("label").textContent = "Suçlama yanıtı " + (answers.length + 1) + " / " + headers.length;
-    el("next").textContent = answers.length + 1 === headers.length ? "Taslağı birleştir" : "Sonraki suçlama";
-  } catch (error) { el("feedback").textContent = error.message; }
-};
 
 import { extract, batches, combine, header, block } from "./analysis-text.mjs";
 

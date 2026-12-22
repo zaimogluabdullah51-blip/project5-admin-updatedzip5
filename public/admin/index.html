@@ -132,21 +132,6 @@
                 <button type="button" class="btn primary" id="defense-analyze" hidden>2. Seçilenleri analiz et</button>
                 <button type="button" class="btn ghost" id="defense-stop" hidden>Durdur</button>
                 <p id="defense-progress" role="status"></p>
-                <details>
-                  <summary>NotebookLM ile suçlama analizi</summary>
-                  <button class="btn ghost" type="button" id="defense-start">Liste sorgusu hazırla</button>
-                  <div id="defense-steps" hidden>
-                    <label>Sorgu<textarea readonly rows="6" id="defense-prompt"></textarea></label>
-                    <button class="btn ghost" type="button" id="defense-copy">Sorguyu kopyala</button>
-                    <label id="defense-label" for="defense-answer">Suçlama listesi</label>
-                    <textarea id="defense-answer" rows="7"></textarea>
-                    <button class="btn ghost" type="button" id="defense-next">Devam</button>
-                  </div>
-                  <label id="defense-output" hidden>Birleşik taslak · Kaynak kontrolü bekliyor
-                    <textarea readonly rows="10"></textarea>
-                  </label>
-                  <p id="defense-feedback" role="status"></p>
-                </details>
               </fieldset>
             </div>
             <div class="parser">
@@ -386,6 +371,6 @@ b) Çocuk deyiminden..."></textarea>
 
     <script src="/timeline.js"></script>
     <script src="/admin/admin.js?v=20260304"></script>
-    <script type="module" src="/admin/defense.mjs"></script>
+    <script type="module" src="/admin/defense.mjs?v=2"></script>
   </body>
 </html>

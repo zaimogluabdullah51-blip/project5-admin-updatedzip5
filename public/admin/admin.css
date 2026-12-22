@@ -974,12 +974,10 @@ input[readonly] {
 }
 #defense-work { min-width: 0; margin: 0; padding: 16px; border: 1px solid #8593a655; border-radius: 6px; }
 #defense-work legend { font-weight: 650; padding: 0 6px; }
-#defense-work summary { cursor: pointer; font-weight: 600; }
 #defense-work p { font-size: 14px; line-height: 1.5; }
 #defense-work [hidden] { display: none; }
-#defense-work textarea, #defense-files { width: 100%; min-width: 0; box-sizing: border-box; }
+#defense-files { width: 100%; min-width: 0; box-sizing: border-box; }
 #defense-work button { margin: 8px 6px 8px 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
-#defense-work details { margin-top: 12px; }
 .case-documents {
   display:grid; gap:12px; min-width:0; padding:14px; border:1px solid var(--border);
   border-radius:6px; font-size:14px; overflow-wrap:anywhere;
