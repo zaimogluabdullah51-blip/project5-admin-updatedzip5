@@ -11,7 +11,7 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     page.setDefaultTimeout(4000);
     await page.route("**/*", route => {
       const file = new URL(route.request().url()).pathname.split("/").pop();
-      if (!["index.html", "defense.mjs", "analysis-text.mjs"].includes(file)) return route.abort();
+      if (!["index.html", "notebook-prompts.mjs", "defense.mjs", "analysis-text.mjs"].includes(file)) return route.abort();
       const body = readFileSync(new URL("../public/admin/" + file, import.meta.url), "utf8");
       return route.fulfill({ body, contentType: file.endsWith(".mjs") ? "text/javascript" : "text/html" });
     });
@@ -46,7 +46,28 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     assert.equal(await page.locator("#defense-list").textContent(), "");
     await select("one");
     assert.match(await page.locator("#defense-list").textContent(), /test.txt/);
-    assert.equal(await page.locator("#defense-start").count(),0);
+    await page.click("#defense-start");
+    const headers = [1,2].map(i=>"🚨 SUÇLAMA "+i+": Test\nEYLEM: Eylem "+i+"\nTCK: TCK 235");
+    const respond = async text=>{
+      await page.fill("#defense-answer",text);
+      await page.click("#defense-next");
+    };
+    const response = h=>'KİŞİ: Test\n'+h+'\nİDDİA: A\nDELİLLER: B\nSAVUNMA:\nİsnadın açık reddi (Kendisi): "Hayır." [Tutanak, s. 1]\n👥 OLAYLA DAHLİ OLANLAR: C';
+    await respond(headers.join("\n\n"));
+    await respond(response(headers[1]));
+    assert.match(await page.textContent("#defense-feedback"),/eşleşmedi/);
+    await respond(response(headers[0]));
+    assert.ok((await page.inputValue("#defense-prompt")).includes(headers[1]));
+    await page.click("#defense-back");
+    assert.equal(await page.inputValue("#defense-answer"),response(headers[0]));
+    await page.click("#defense-next");
+    await respond(response(headers[1]));
+    const draft = await page.inputValue("#parse-input");
+    assert.ok(draft.startsWith("👤 SANIK: Test"));
+    assert.deepEqual(draft.match(/SUÇLAMA \d/g),["SUÇLAMA 1","SUÇLAMA 2"]);
+    assert.equal(await page.inputValue("#profile-form [name=summary]"),"");
+    await page.fill("#parse-input","");
+    await page.click("#defense-openai summary");
     const calls = [];
     await page.route("**/api/admin/defense-analysis", route => {
       const body = route.request().postDataJSON();

@@ -111,8 +111,85 @@ form.addEventListener("reset", () => queueMicrotask(selectProfile));
 active.addEventListener("change", selectProfile);
 
 import { extract, batches, combine, header, block } from "./analysis-text.mjs";
+import { inventory, charges, detail, merge } from "./notebook-prompts.mjs";
 
 const parser = document.getElementById("parse-input");
+const answer = el("answer"), promptBox = el("prompt"), feedback = el("feedback");
+let notebook;
+function resetNotebook() {
+  notebook = null;
+  el("start").hidden = false;
+  el("steps").hidden = true;
+  answer.value = promptBox.value = feedback.textContent = "";
+}
+form.addEventListener("profile-selected", resetNotebook);
+form.addEventListener("reset", resetNotebook);
+active.addEventListener("change", resetNotebook);
+name.addEventListener("input", resetNotebook);
+
+function showStep() {
+  const {index, headers, person, drafts} = notebook;
+  el("start").hidden = true;
+  el("steps").hidden = false;
+  el("stage").textContent = index === 0 ? "1. Suçlama listesi · " + person
+    : "2. Suçlama " + index + " / " + headers.length + " · " + headers[index-1].split("\n")[0].split(": ").slice(1).join(": ");
+  promptBox.value = index === 0 ? inventory(person) : detail(person,headers[index-1]);
+  answer.value = drafts[index] || "";
+  el("back").hidden = !index;
+  el("next").textContent = !index ? "Listeyi kontrol et ve devam et"
+    : index === headers.length ? "Birleştir ve ayrıştırma alanına aktar" : "Sonraki suçlama";
+  feedback.textContent = "";
+}
+el("start").onclick = () => {
+  if (!active.value) return active.focus();
+  if (!name.value.trim()) return name.focus();
+  notebook = {person:name.value.trim(),caseId:active.value,index:0,headers:[],drafts:[]};
+  showStep();
+};
+el("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(promptBox.value);
+    feedback.textContent = "Sorgu kopyalandı.";
+  } catch {
+    promptBox.select();
+    feedback.textContent = "Sorgu seçildi. Elle kopyalayın.";
+  }
+};
+el("back").onclick = () => {
+  notebook.drafts[notebook.index] = answer.value;
+  notebook.index--;
+  showStep();
+};
+el("next").onclick = () => {
+  const n = notebook;
+  if (!n || n.person !== name.value.trim() || n.caseId !== active.value) return resetNotebook();
+  try {
+    const text = answer.value.trim();
+    if (!text) throw Error("NotebookLM yanıtını yapıştırın.");
+    if (!n.index) {
+      if (text === "Açık isnat bulunamadı.") return feedback.textContent = text;
+      const headers = charges(text);
+      if (n.headers.length && headers.join("\n") !== n.headers.join("\n")) {
+        if (!confirm("Suçlama listesi değişti. Önceki ayrıntı yanıtları temizlensin mi?")) return;
+        n.drafts = [];
+      }
+      n.headers = headers;
+    } else {
+      merge(n.person,[n.headers[n.index-1]],[text]);
+    }
+    n.drafts[n.index] = text;
+    if (n.index < n.headers.length) {
+      n.index++;
+      return showStep();
+    }
+    const merged = merge(n.person,n.headers,n.drafts.slice(1));
+    if (parser.value.trim() && !confirm("Yapıştır ve Ayrıştır alanındaki mevcut metin değiştirilsin mi?")) return;
+    parser.value = "👤 SANIK: " + n.person + "\n\n" + merged;
+    parser.dataset.generated = "true";
+    feedback.textContent = "Taslak aktarıldı. Alıntıları kaynaklarıyla kontrol edin. Henüz kaydedilmedi.";
+    parser.focus();
+  } catch (error) { feedback.textContent = error.message; }
+};
 function clearGenerated() {
   if (parser.dataset.generated === "true") parser.value = "";
   delete parser.dataset.generated;

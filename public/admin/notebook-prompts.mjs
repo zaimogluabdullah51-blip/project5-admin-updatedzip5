@@ -7,7 +7,7 @@ function scope(person) {
 
 export function inventory(person) {
   return `${scope(person)}
-İddianamede kişi bölümünü, tüm eylem başlıklarını ve sevk listesini karşılaştır. Bu kişiye açıkça yöneltilen tüm ayrı isnatları ilk geçiş sırasıyla 1'den başlayarak numaralandır. Tekrarlanan aynı isnadı çoğaltma. Aynı eylemde farklı suçlamaları ayır. Tek isnada birlikte bağlanan eylemleri birlikte koru.
+İddianamede kişi bölümünü, tüm eylem başlıklarını ve sevk listesini karşılaştır. Bu kişiye açıkça yöneltilen tüm ayrı isnatları ilk geçiş sırasıyla 1'den başlayarak numaralandır. Tekrarlanan aynı isnadı çoğaltma. Aynı eylemde farklı suçlamaları ayır. Tek isnada birlikte bağlanan eylemleri birlikte koru. Markdown biçimlendirmesi kullanma.
 Yalnız aşağıdaki üç satırlık blokları döndür. Tablo, giriş, profil, özet, savunma veya ek açıklama yazma. Madde, fıkra ve bentleri belgede geçtiği gibi aktar. Eylem numarası veya TCK maddesi belirtilmemişse ilgili alana "Belirtilmemiş" yaz. Hiç açık isnat yoksa yalnız "Açık isnat bulunamadı." yaz.
 🚨 SUÇLAMA 1: [Suçlama adı ve kaynaktaki ayırt edici konu]
 EYLEM: [Eylem numarası veya numaraları]

@@ -117,6 +117,21 @@
               </div>
               <fieldset id="defense-work">
                 <legend>Belgeden profil hazırla</legend>
+                <details open class="analysis-mode">
+                  <summary>NotebookLM ile suçlama analizi</summary>
+                  <p>Kaynaklar: NotebookLM’de seçili iddianame ve savunmalar. Belgeler otomatik gönderilmez.</p>
+                  <button type="button" class="btn primary" id="defense-start">1. Suçlama listesi sorgusunu hazırla</button>
+                  <div id="defense-steps" hidden>
+                    <strong id="defense-stage"></strong>
+                    <label>Sorgu<textarea id="defense-prompt" readonly rows="6"></textarea></label>
+                    <button type="button" class="btn ghost" id="defense-copy">Sorguyu kopyala</button>
+                    <a href="https://notebooklm.google.com/" target="_blank" rel="noopener noreferrer">NotebookLM’i aç</a>
+                    <label>NotebookLM yanıtı<textarea id="defense-answer" rows="8"></textarea></label>
+                    <button type="button" class="btn ghost" id="defense-back">Geri</button>
+                    <button type="button" class="btn primary" id="defense-next">Listeyi kontrol et ve devam et</button>
+                  </div>
+                  <p id="defense-feedback" role="status"></p>
+                </details>
                 <p id="defense-stored" role="status"></p>
                 <label id="defense-drop">
                   <span class="btn ghost">Savunma ekle</span>
@@ -126,12 +141,15 @@
                 </label>
                 <div id="defense-list"></div>
                 <p role="status" id="defense-status"></p>
+                <details class="analysis-mode" id="defense-openai">
+                <summary>OpenAI ile otomatik analiz · Ücretli</summary>
                 <p>Listeleme ve seçilen her suçlama için kişi adı, iddianame, ekler ve savunmalardan çıkarılan tüm metin OpenAI API’ye gönderilir. Her tarama ücretlidir. Yalnız paylaşmaya yetkili olduğunuz belgeleri kullanın.</p>
                 <button type="button" class="btn primary" id="defense-inventory">1. Eylemleri listele</button>
                 <div id="defense-review"></div>
                 <button type="button" class="btn primary" id="defense-analyze" hidden>2. Seçilenleri analiz et</button>
                 <button type="button" class="btn ghost" id="defense-stop" hidden>Durdur</button>
                 <p id="defense-progress" role="status"></p>
+                </details>
               </fieldset>
             </div>
             <div class="parser">
@@ -371,6 +389,6 @@ b) Çocuk deyiminden..."></textarea>
 
     <script src="/timeline.js"></script>
     <script src="/admin/admin.js?v=20260304"></script>
-    <script type="module" src="/admin/defense.mjs?v=2"></script>
+    <script type="module" src="/admin/defense.mjs?v=3"></script>
   </body>
 </html>

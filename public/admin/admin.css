@@ -975,6 +975,11 @@ input[readonly] {
 #defense-work { min-width: 0; margin: 0; padding: 16px; border: 1px solid #8593a655; border-radius: 6px; }
 #defense-work legend { font-weight: 650; padding: 0 6px; }
 #defense-work p { font-size: 14px; line-height: 1.5; }
+.analysis-mode { border-top:1px solid var(--border); padding:12px 0; overflow-wrap:anywhere; }
+.analysis-mode summary { cursor:pointer; font-weight:600; }
+.analysis-mode textarea { width:100%; min-width:0; box-sizing:border-box; resize:vertical; }
+#defense-stage { display:block; margin:14px 0; }
+#defense-feedback:empty { display:none; }
 #defense-work [hidden] { display: none; }
 #defense-files { width: 100%; min-width: 0; box-sizing: border-box; }
 #defense-work button { margin: 8px 6px 8px 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }

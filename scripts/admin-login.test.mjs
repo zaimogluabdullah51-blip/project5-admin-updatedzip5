@@ -114,6 +114,9 @@ test("one admin login survives reload; signed-out access redirects", {timeout:30
     if (reload) await page.reload();
     assert.equal(await page.locator("#login-form").count(),0);
     await page.click('[data-tab="profiles"]');
+    await page.waitForSelector("#defense-start");
+    assert.equal(await page.isVisible("#defense-inventory"),false);
+    await page.click("#defense-openai summary");
     await page.waitForSelector("#defense-inventory");
   }
   assert.equal(submissions,1);
