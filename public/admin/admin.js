@@ -647,6 +647,7 @@ async function editProfile(p) {
 
   setInput(profileForm, "editId", p.id);
   setInput(profileForm, "name", p.name);
+  profileForm.dispatchEvent(new Event("profile-selected"));
   setInput(profileForm, "organization", p.organization || "");
   setInput(profileForm, "title", p.title || "");
   setInput(profileForm, "summary", p.charge || p.summary || "");
@@ -1625,6 +1626,19 @@ function parseMentionedNames(block) {
   return mentionedNames;
 }
 
+function parseAccusationSections(block) {
+  const fields = { claim: "", evidence: "", defense: "" };
+  const body = block.split("👥", 1)[0];
+  const headers = [...body.matchAll(/(?:^|[ \t]+(?=[^\s:]+[ \t]*:))[ \t]*(İDDİA|DELİL(?:LER)?|SAVUNMA)[ \t]*(?::|(?=\r?$))/gim)];
+  headers.forEach((header, i) => {
+    const label = header[1].toLocaleUpperCase("tr");
+    const field = label === "İDDİA" ? "claim" : label === "SAVUNMA" ? "defense" : "evidence";
+    const value = body.slice(header.index + header[0].length, headers[i + 1]?.index).trim();
+    fields[field] = [fields[field], value].filter(Boolean).join("\n\n");
+  });
+  return fields;
+}
+
 function parsePastedText(text) {
   const lines = text.split("\n");
   const result = {
@@ -1719,9 +1733,7 @@ function parsePastedText(text) {
 
     const eylemMatch = block.match(/EYLEM\s*:\s*(.*?)(?=\s*TCK\s*:|$)/i);
     const tckMatch = block.match(/TCK\s*:\s*([^\n]+)/i);
-    const claimMatch = block.match(/İDDİA\s*:\s*([\s\S]*?)(?=DELİL|SAVUNMA|👥|$)/i);
-    const evidenceMatch = block.match(/DELİLLER?\s*:\s*([\s\S]*?)(?=SAVUNMA|👥|$)/i);
-    const defenseMatch = block.match(/SAVUNMA\s*:\s*([\s\S]*?)(?=👥|$)/i);
+    const sections = parseAccusationSections(block);
 
     const blockActionNums = [];
     // Only parse action numbers from explicit EYLEM-tagged content.
@@ -1760,9 +1772,7 @@ function parsePastedText(text) {
       title: firstLine || "",
       actionNums: Array.from(new Set(blockActionNums)),
       tckCodes: blockTckCodes,
-      claim: claimMatch ? claimMatch[1].trim() : "",
-      evidence: evidenceMatch ? evidenceMatch[1].trim() : "",
-      defense: defenseMatch ? defenseMatch[1].trim() : "",
+      ...sections,
       mentionedNames
     });
   });
@@ -2159,6 +2169,7 @@ parseBtn.addEventListener("click", () => {
   lastParsed = parsePastedText(text);
   renderParseResults(lastParsed);
   applyParsedToForm(lastParsed);
+  profileForm.dispatchEvent(new Event("profile-selected"));
 });
 
 clearBtn.addEventListener("click", () => {
@@ -2329,6 +2340,8 @@ profileForm.addEventListener("submit", async (event) => {
   const formData = new FormData(profileForm);
   const editId = formData.get("editId");
   const caseId = activeCaseSelect.value;
+  const saveDefense = window.prepareDefenseSave?.(caseId, editId);
+  if (saveDefense === false) return;
   const parsedAccusations = (lastParsed && Array.isArray(lastParsed.accusations) && lastParsed.accusations.length)
     ? lastParsed.accusations.map((acc, idx) => ({
         order: idx + 1,
@@ -2377,6 +2390,13 @@ profileForm.addEventListener("submit", async (event) => {
     }
     if (res.ok) {
       const person = await res.json();
+      if (saveDefense) {
+        try {
+          await saveDefense(person.id);
+        } catch {
+          alert("Profil kaydedildi ama belgeler bu tarayıcıya kaydedilemedi. Asıl dosyaları saklayın.");
+        }
+      }
       if (!editId && caseId) {
         await fetch("/api/case-people", {
           method: "POST",

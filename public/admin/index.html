@@ -7,13 +7,6 @@
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/admin/admin.css" />
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-Y6TM91Z6JY"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-Y6TM91Z6JY');
-    </script>
   </head>
   <body class="admin-body">
     <div id="login-screen" class="login-screen">
@@ -134,6 +127,30 @@
                 <label>Ünvan<input name="title" placeholder="Örn: Komiser Yardımcısı" /></label>
               </div>
               <label>Savcılık Suçlamaları<textarea name="summary" rows="3"></textarea></label>
+              <fieldset id="defense-work">
+                <legend>Savunma ekle</legend>
+                <p>Belgeler yalnız bu tarayıcıda saklanır. Siteye veya NotebookLM’e yüklenmez. Ortak cihazda kullanmayın.</p>
+                <label>Savunma belgeleri (PDF, DOCX, TXT)
+                  <input type="file" multiple accept=".pdf,.docx,.txt" id="defense-files">
+                </label>
+                <div id="defense-list"></div>
+                <p role="status" id="defense-status"></p>
+                <details>
+                  <summary>NotebookLM ile suçlama analizi</summary>
+                  <button class="btn ghost" type="button" id="defense-start">Liste sorgusu hazırla</button>
+                  <div id="defense-steps" hidden>
+                    <label>Sorgu<textarea readonly rows="6" id="defense-prompt"></textarea></label>
+                    <button class="btn ghost" type="button" id="defense-copy">Sorguyu kopyala</button>
+                    <label id="defense-label" for="defense-answer">Suçlama listesi</label>
+                    <textarea id="defense-answer" rows="7"></textarea>
+                    <button class="btn ghost" type="button" id="defense-next">Devam</button>
+                  </div>
+                  <label id="defense-output" hidden>Birleşik taslak · Kaynak kontrolü bekliyor
+                    <textarea readonly rows="10"></textarea>
+                  </label>
+                  <p id="defense-feedback" role="status"></p>
+                </details>
+              </fieldset>
               <div class="form-grid">
                 <label>Toplam Talep Edilen Ceza<input name="sentenceDemand" /></label>
                 <div class="role-label-section">
@@ -356,5 +373,6 @@ b) Çocuk deyiminden..."></textarea>
 
     <script src="/timeline.js"></script>
     <script src="/admin/admin.js?v=20260303"></script>
+    <script type="module" src="/admin/defense.mjs"></script>
   </body>
 </html>
