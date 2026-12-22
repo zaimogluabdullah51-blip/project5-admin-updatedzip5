@@ -76,7 +76,7 @@ export function block(c, i, result, defense) {
   const quotes = result.defense.map(d => {
     const page = defense.find(p => p.text.includes(d.quote));
     if (!page) throw Error("Alıntı eşleşmedi.");
-    return d.category + " (" + d.speaker + '): "' + d.quote + '" [' + page.ref + "]";
+    return d.category + " (" + d.speaker + '): "' + d.quote + '"';
   });
   return [header(c,i), "İDDİA: " + (result.claim || missing),
     "DELİLLER:\n" + (result.evidence.map(e => e.description).join("\n") || missing),

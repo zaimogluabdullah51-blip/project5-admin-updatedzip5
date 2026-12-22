@@ -111,7 +111,7 @@ form.addEventListener("reset", () => queueMicrotask(selectProfile));
 active.addEventListener("change", selectProfile);
 
 import { extract, batches, combine, header, block } from "./analysis-text.mjs";
-import { inventory, charges, detail, merge } from "./notebook-prompts.mjs";
+import { inventory, readInventory, detail, merge } from "./notebook-prompts.mjs";
 
 const parser = document.getElementById("parse-input");
 const answer = el("answer"), promptBox = el("prompt"), feedback = el("feedback");
@@ -131,7 +131,7 @@ function showStep() {
   const {index, headers, person, drafts} = notebook;
   el("start").hidden = true;
   el("steps").hidden = false;
-  el("stage").textContent = index === 0 ? "1. Suçlama listesi · " + person
+  el("stage").textContent = index === 0 ? "1. Savcılık özeti ve suçlama listesi · " + person
     : "2. Suçlama " + index + " / " + headers.length + " · " + headers[index-1].split("\n")[0].split(": ").slice(1).join(": ");
   promptBox.value = index === 0 ? inventory(person) : detail(person,headers[index-1]);
   answer.value = drafts[index] || "";
@@ -168,12 +168,13 @@ el("next").onclick = () => {
     if (!text) throw Error("NotebookLM yanıtını yapıştırın.");
     if (!n.index) {
       if (text === "Açık isnat bulunamadı.") return feedback.textContent = text;
-      const headers = charges(text);
+      const {headers, overview} = readInventory(n.person, text);
       if (n.headers.length && headers.join("\n") !== n.headers.join("\n")) {
         if (!confirm("Suçlama listesi değişti. Önceki ayrıntı yanıtları temizlensin mi?")) return;
         n.drafts = [];
       }
       n.headers = headers;
+      n.overview = overview;
     } else {
       merge(n.person,[n.headers[n.index-1]],[text]);
     }
@@ -184,7 +185,9 @@ el("next").onclick = () => {
     }
     const merged = merge(n.person,n.headers,n.drafts.slice(1));
     if (parser.value.trim() && !confirm("Yapıştır ve Ayrıştır alanındaki mevcut metin değiştirilsin mi?")) return;
-    parser.value = "👤 SANIK: " + n.person + "\n\n" + merged;
+    const option = active.selectedOptions[0];
+    const title = [option.dataset.caseNumber, option.textContent.trim()].filter(Boolean).join(" ");
+    parser.value = [title && "📂 " + title, n.overview, merged].filter(Boolean).join("\n\n");
     parser.dataset.generated = "true";
     feedback.textContent = "Taslak aktarıldı. Alıntıları kaynaklarıyla kontrol edin. Henüz kaydedilmedi.";
     parser.focus();

@@ -1040,6 +1040,7 @@ async function sync() {
       const option1 = document.createElement("option");
       option1.value = c.id;
       option1.textContent = c.title;
+      option1.dataset.caseNumber = c.case_number || c.caseNumber || "";
       activeCaseSelect.appendChild(option1);
     });
   } else {

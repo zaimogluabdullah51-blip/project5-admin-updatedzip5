@@ -53,7 +53,7 @@ test("local files are scoped to case and person; merge leaves the profile unchan
       await page.click("#defense-next");
     };
     const response = h=>'KİŞİ: Test\n'+h+'\nİDDİA: A\nDELİLLER: B\nSAVUNMA:\nİsnadın açık reddi (Kendisi): "Hayır." [Tutanak, s. 1]\n👥 OLAYLA DAHLİ OLANLAR: C';
-    await respond(headers.join("\n\n"));
+    await respond("👤 SANIK: Test, görevli.\n⚖️ SAVCILIK SUÇLAMALARI:\nSavcılık, iki isnat ileri sürüyor. Eylem 1 ve 2. [PDF s. 3]\n"+headers.join("\n\n"));
     await respond(response(headers[1]));
     assert.match(await page.textContent("#defense-feedback"),/eşleşmedi/);
     await respond(response(headers[0]));
@@ -63,7 +63,8 @@ test("local files are scoped to case and person; merge leaves the profile unchan
     await page.click("#defense-next");
     await respond(response(headers[1]));
     const draft = await page.inputValue("#parse-input");
-    assert.ok(draft.startsWith("👤 SANIK: Test"));
+    assert.doesNotMatch(draft, /Tutanak|PDF s\./);
+    assert.match(draft,/^📂 .+\n\n👤 SANIK: Test, görevli\.\n\n⚖️ SAVCILIK SUÇLAMALARI:\n\nSavcılık,/);
     assert.deepEqual(draft.match(/SUÇLAMA \d/g),["SUÇLAMA 1","SUÇLAMA 2"]);
     assert.equal(await page.inputValue("#profile-form [name=summary]"),"");
     await page.fill("#parse-input","");

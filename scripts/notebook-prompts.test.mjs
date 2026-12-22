@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inventory, charges, detail, merge } from "./notebook-prompts.mjs";
+import { readInventory } from "../public/admin/notebook-prompts.mjs";
 
 test("separate source sections and preserve quotations", () => {
   const source = readFileSync(new URL("../public/admin/admin.js", import.meta.url), "utf8");
@@ -16,15 +17,28 @@ test("separate source sections and preserve quotations", () => {
 
 const person = "Test Kişisi";
 const list = charges("🚨 SUÇLAMA 1: A\n\nEYLEM: Eylem 7\nTCK: TCK 1\n\n🚨 SUÇLAMA 2: B\nEYLEM: Eylem 7\nTCK: TCK 2");
+test("one sourced overview for shared action, including flattened NotebookLM text", () => {
+  const source = `👤 SANIK: ${person}, görevli.
+⚖️ SAVCILIK SUÇLAMALARI:
+Savcılık, iki isnat ileri sürüyor. Eylem 7. [PDF, s. 39]
+${list.join("\n")}`;
+  assert.deepEqual(readInventory(person, source.replaceAll("\n"," ")).headers, list);
+  assert.throws(() => readInventory("Başka Kişi", source), /adı/);
+  assert.throws(() => readInventory(person, source.replace("Eylem 7.", "Eylem 7, 39.")), /eylemler/);
+  const plain = readInventory(person, source.replace("[PDF, s. 39]", ""));
+  assert.deepEqual(readInventory(person, source), plain);
+  assert.match(readInventory(person, source.replace("görevli.", "[Sanık] [Tutuklu] [18.08.2026 tarihli savunma, giriş]")).overview, /\[Sanık\] \[Tutuklu\]\n/);
+  assert.throws(() => readInventory(person, list.join("\n")), /özet/);
+});
 const answers = list.map(h => `KİŞİ: ${person}
 ${h}
 İDDİA: A
 DELİLLER:
 B
 SAVUNMA:
-İsnadın açık reddi (Kendisi): "Kabul etmiyorum." [Tutanak, s. 3]
+İsnadın açık reddi (Kendisi): "Kabul etmiyorum."
 
-Belge tarihine ilişkin itiraz (Müdafii): "Tarihe itiraz ediyoruz." [Tutanak, s. 4]
+Belge tarihine ilişkin itiraz (Müdafii): "Tarihe itiraz ediyoruz."
 👥 OLAYLA DAHLİ OLANLAR:
 C`);
 
@@ -48,7 +62,7 @@ test("detail keeps the full format example separate from each person's charge", 
     return sample;
   });
   assert.equal(examples[0], examples[1]);
-  assert.ok(!inventory(person).includes("Eylem 39"));
+  assert.match(inventory(person), /⚖️ SAVCILIK SUÇLAMALARI:[\s\S]*Rana Uysal[\s\S]*Eylem 39, 40, 41, 42, 43/);
   const formatted = answers.map(a => a.replace("SAVUNMA:", "Savunma"));
   assert.equal(merge(person, list, formatted), formatted.map(a => a.slice(a.indexOf("🚨"))).join("\n\n"));
 });
@@ -56,7 +70,7 @@ test("detail keeps the full format example separate from each person's charge", 
 test("reject missing, duplicate, misattributed and unlabelled answers", () => {
   assert.throws(() => merge(person, list, answers.slice(1)));
   assert.throws(() => merge(person, list, [answers[0], answers[0]]));
-  for (const token of [person, "Eylem 7", "(Kendisi)", "[Tutanak, s. 3]", "açık "]) {
+  for (const token of [person, "Eylem 7", "(Kendisi)", "Kabul etmiyorum.", "açık "]) {
     assert.throws(() => merge(person, list, [answers[0].replace(token, ""), answers[1]]));
   }
 });
