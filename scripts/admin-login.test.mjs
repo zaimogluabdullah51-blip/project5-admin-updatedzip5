@@ -29,6 +29,10 @@ test("one admin login survives reload; signed-out access redirects", {timeout:30
     }
     if (path.startsWith("object/list/")) return res.end(JSON.stringify([...files.keys()]
       .filter(k=>k.startsWith("cases/")).map(k=>({name:k.slice(6)}))));
+    if (req.method === "DELETE") {
+      for (const target of JSON.parse(body).prefixes) files.delete(target);
+      return res.end("[]");
+    }
     const key = path.split("davatakibi-indictments/")[1];
     if (req.method === "POST") {
       files.set(key,body);
@@ -80,9 +84,13 @@ test("one admin login survives reload; signed-out access redirects", {timeout:30
   await page.setInputFiles("#case-indictment",[fixture("örnek.txt","Örnek"),fixture("ek.txt","Ek")]);
   await page.setInputFiles("#case-indictment",fixture("son.txt","Son"));
   const response = page.waitForResponse(r=>r.request().method()==="PUT" && r.url().includes("/indictment"));
-  await page.click("#case-submit-btn");
+  await page.click("#case-upload");
   assert.equal((await response).status(),204);
   assert.equal(bucket.public,false);
+  await page.waitForFunction(()=>document.querySelectorAll("#case-saved-documents .document-row").length===3);
+  await page.locator("#case-saved-documents").getByText("Görüntüle").first().click();
+  await page.waitForFunction(()=>document.querySelector("#case-preview-body").textContent==="Örnek");
+  await page.click("#case-preview-close");
   await page.waitForFunction(()=>document.querySelector("#defense-stored").textContent.includes("örnek.txt"));
   await page.reload();
   await page.click('[data-tab="profiles"]');
@@ -108,6 +116,22 @@ test("one admin login survives reload; signed-out access redirects", {timeout:30
   assert.deepEqual((await archive.get("legacy")).documents.map(doc=>doc.name),["original.txt","extra.txt"]);
   assert.equal(await (await archive.get("legacy",true,next,"v1")).text(),"original");
   assert.equal(await archive.get("legacy",true,next,documents[0].id),null);
+  await page.click('[data-tab="cases"]');
+  await page.locator("#case-list .list-item").filter({hasText:"Test"}).getByRole("button",{name:"Belgeler",exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll("#case-saved-documents .document-row").length===3);
+  await page.evaluate(()=>{
+    const dataTransfer = new DataTransfer();
+    for (const name of ["four.txt","five.txt"]) dataTransfer.items.add(new File([name],name));
+    document.getElementById("case-drop").dispatchEvent(new DragEvent("drop",{dataTransfer}));
+  });
+  await page.click("#case-upload");
+  await page.waitForFunction(()=>document.querySelectorAll("#case-saved-documents .document-row").length===5);
+  page.once("dialog",dialog=>dialog.accept());
+  await page.locator("#case-saved-documents").getByText("Sil",{exact:true}).nth(1).click();
+  await page.waitForFunction(()=>document.querySelectorAll("#case-saved-documents .document-row").length===4);
+  assert.deepEqual((await archive.get(id)).documents.map(d=>d.name),["örnek.txt","son.txt","four.txt","five.txt"]);
+  assert.equal(files.has("documents/"+id+"/"+documents[1].id),false);
+  assert.equal(await archive.removeDocument(id,documents[0].id,version),false);
   bucket.public = true;
   await assert.rejects(archive.get(id), /Private storage required/);
   await page.context().clearCookies();

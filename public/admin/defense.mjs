@@ -192,12 +192,18 @@ async function showCase() {
     const info = await caseInfo(id);
     if (active.value !== id) return;
     if (session && session.version !== info?.version) invalidate();
-    label.textContent = info ? documentNames(info) : "İddianame yok. Davalar bölümünden ekleyin.";
+    label.textContent = info?.documents.length ? documentNames(info) : "İddianame yok. Davalar bölümünden ekleyin.";
   } catch (err) {
     if (active.value === id) label.textContent = err.message;
   }
 }
 active.addEventListener("cases-loaded", showCase);
+window.addEventListener("case-documents-changed", event => {
+  if (event.detail === active.value) {
+    invalidate();
+    showCase();
+  }
+});
 active.addEventListener("change", showCase);
 name.addEventListener("input", invalidate);
 form.addEventListener("profile-parsed", invalidate);
@@ -243,7 +249,7 @@ el("inventory").onclick = () => {
     const id = active.value, person = name.value.trim();
     if (!id || !person || !files.length) throw Error("Dava seçin, ad soyad girin ve savunma ekleyin.");
     const info = await caseInfo(id);
-    if (!info) throw Error("Davalar bölümünden iddianame ekleyin.");
+    if (!info?.documents.length) throw Error("Davalar bölümünden iddianame ekleyin.");
     if (id !== active.value || signal.aborted) return;
     el("stored").textContent = documentNames(info);
     status("Belgeler okunuyor…");

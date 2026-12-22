@@ -52,7 +52,7 @@ export function indictmentStore(client) {
           : entry.documents.find(item => item.id === documentId);
         return doc ? value(store.download(doc.file)) : null;
       }
-      return { documents:entry.documents.map(({id,name}) => ({id,name})), version:entry.version };
+      return { documents:entry.documents.map(({id,name,size}) => ({id,name,size})), version:entry.version };
     },
     async put(record, name, data, previous) {
       const store = await open(true);
@@ -65,9 +65,28 @@ export function indictmentStore(client) {
       const file = "documents/" + record.id + "/" + version;
       // Publish only after the whole file is durable. A failed upload keeps the previous link.
       await value(store.upload(file, data, { contentType:"application/octet-stream", cacheControl:"0" }));
-      documents.push({id:version, name, file, digest});
+      documents.push({id:version, name, file, digest, size:data.length});
       const manifest = Buffer.from(JSON.stringify({record, documents, version}));
       await value(store.upload(path(record.id), manifest, { contentType:"application/json", upsert:!!old, cacheControl:"0" }));
+      return version;
+    },
+    async removeDocument(id, documentId, previous) {
+      const store = await open();
+      const entry = await read(store,id);
+      if (!entry || entry.version !== previous) return false;
+      const target = entry.documents.find(doc => doc.id === documentId);
+      if (!target) return false;
+      const write = data => value(store.upload(path(id), Buffer.from(JSON.stringify(data)),
+        {contentType:"application/json", upsert:true, cacheControl:"0"}));
+      const version = randomUUID();
+      // Keep the case snapshot even after the final attachment is removed.
+      await write({record:entry.record, version, documents:entry.documents.filter(doc=>doc !== target)});
+      try {
+        await value(store.remove([target.file]));
+      } catch (error) {
+        await write(entry);
+        throw error;
+      }
       return version;
     },
     async remove(id) {
@@ -114,6 +133,18 @@ export function registerIndictments(app, express, auth, storage, findCase) {
       res.set("X-Content-Type-Options","nosniff").attachment("indictment.bin");
       res.send(Buffer.from(await result.arrayBuffer()));
     } catch { res.sendStatus(503); }
+  });
+  app.delete(route + "/:documentId", async (req,res) => {
+    const {id, documentId} = req.params;
+    if (!validId.test(documentId) || !req.get("If-Match")) return res.sendStatus(400);
+    if (writing.has(id)) return res.sendStatus(409);
+    writing.add(id);
+    try {
+      const version = await storage.removeDocument(id,documentId,req.get("If-Match"));
+      if (!version) return res.sendStatus(409);
+      res.set("X-Document-Version",version).sendStatus(204);
+    } catch { res.sendStatus(503); }
+    finally { writing.delete(id); }
   });
   app.put(route, express.raw({ type:"application/octet-stream", limit:maxSize }), async (req,res) => {
     const { id } = req.params;

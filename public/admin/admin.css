@@ -980,6 +980,36 @@ input[readonly] {
 #defense-work textarea, #defense-files { width: 100%; min-width: 0; box-sizing: border-box; }
 #defense-work button { margin: 8px 6px 8px 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 #defense-work details { margin-top: 12px; }
+.case-documents {
+  display:grid; gap:12px; min-width:0; padding:14px; border:1px solid var(--border);
+  border-radius:6px; font-size:14px; overflow-wrap:anywhere;
+}
+.case-documents legend { padding:0 6px; font-weight:600; }
+#case-drop {
+  display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center;
+  padding:16px; background:var(--panel-light); border:1px dashed #8292a8; border-radius:6px;
+}
+#case-drop.dragging { background:#16463e; border-color:#72e7c7; }
+#case-drop small { width:100%; color:var(--muted); text-align:center; }
+#case-drop button { background:var(--panel); }
+.case-documents .btn:disabled { opacity:.55; cursor:not-allowed; }
+.case-documents .btn:not(:disabled):hover, #case-preview-close:hover { border-color:var(--muted); }
+.case-documents :empty:not(input) { display:none; }
+.document-row {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:10px 0;
+  margin-top:6px; border-top:1px solid var(--border);
+}
+.document-row span, .document-row strong { flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
+.document-row .btn { padding:7px 10px; }
+#case-saved-documents .document-row button:last-child { color:#ffabab; }
+#case-preview {
+  margin:auto; padding:18px; width:min(900px,94vw); max-height:90dvh; color:var(--text);
+  background:var(--panel); border:1px solid #566475; border-radius:8px;
+}
+#case-preview::backdrop { background:#000a; }
+#case-preview .document-row { border:0; margin:0; }
+#case-preview-body { max-height:68dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; }
+#case-preview-body iframe { width:100%; height:65dvh; border:0; }
 #defense-work input[type=file] { max-width: 100%; }
 #defense-review label { display: flex; flex-direction: row; align-items: baseline; gap: 10px; padding: 10px 0; border-bottom: 1px solid #8593a655; white-space: pre-line; overflow-wrap: anywhere; }
 #defense-review input { width: auto; flex: none; }
