@@ -6,7 +6,7 @@
     <title>Admin · CourtCase Clarity</title>
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="stylesheet" href="/admin/admin.css" />
+    <link rel="stylesheet" href="/admin/admin.css?v=profile-save-1" />
   </head>
   <body class="admin-body">
     <div class="admin-shell">
@@ -208,7 +208,10 @@
             </div>
             <h3 class="accusations-heading">Suçlamalar</h3>
             <div id="actions-container"></div>
-            <button class="btn primary" type="submit">Kaydet</button>
+            <div class="profile-save">
+              <button class="btn primary" id="profile-submit" type="submit">Kaydet</button>
+              <span id="profile-save-status" role="status" aria-live="polite" aria-atomic="true"></span>
+            </div>
           </form>
           <div class="list" id="profile-list"></div>
         </section>
@@ -388,7 +391,7 @@ b) Çocuk deyiminden..."></textarea>
     </div>
 
     <script src="/timeline.js"></script>
-    <script src="/admin/admin.js?v=20260304"></script>
+    <script src="/admin/admin.js?v=profile-save-1"></script>
     <script type="module" src="/admin/defense.mjs?v=3"></script>
   </body>
 </html>

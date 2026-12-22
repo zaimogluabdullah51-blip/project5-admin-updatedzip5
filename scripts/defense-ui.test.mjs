@@ -4,6 +4,51 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE_PATH || "playwright");
 
+test("generated profile fields, save feedback and retry without duplicate creation", async t=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const writes=[],errors=[];
+  page.on("pageerror",err=>errors.push(err.message));
+  let fail=true;
+  await page.route("**/*",async route=>{
+    const request=route.request(), path=new URL(request.url()).pathname;
+    if(path.startsWith("/api/")){
+      if(request.method()==="GET")return route.fulfill({json:path==="/api/cases"?[{id:"a",title:"Test"}]:[]});
+      writes.push([request.method(),path]);
+      if(fail && path==="/api/actions")return route.fulfill({status:500,json:{}});
+      return route.fulfill({json:{id:"p"}});
+    }
+    if(!/^\/(admin\/(index.html|admin.js|admin.css|defense.mjs|analysis-text.mjs|notebook-prompts.mjs)|timeline.js)$/.test(path))return route.abort();
+    return route.fulfill({path:new URL("../public"+path,import.meta.url).pathname});
+  });
+  await page.goto("https://test.invalid/admin/index.html");
+  await page.click('[data-tab="profiles"]');
+  const form=page.locator("#profile-form");
+  await form.locator("[name=name]").fill("Erhan Karaal");
+  const text="👤 SANIK: Erhan Karaal, İstanbul Büyükşehir Belediyesi iştiraki Kültür A.Ş. bünyesinde Mali İşler Müdürü olarak görev yapmış olup, örnek.\n⚖️ SAVCILIK SUÇLAMALARI:\nSavcılık, örnek.\n🚨 SUÇLAMA 1: Test\nEYLEM: Eylem 62\nTCK: TCK 1\nİDDİA: test";
+  await page.fill("#parse-input",text);
+  await page.locator("#parse-input").evaluate(el=>el.dataset.generated="true");
+  await page.click("#parse-btn");
+  assert.equal(await form.locator("[name=organization]").inputValue(),"Kültür A.Ş.");
+  assert.equal(await form.locator("[name=title]").inputValue(),"Mali İşler Müdürü");
+  await form.locator("[name=title]").fill("Elle girildi");
+  await page.click("#parse-btn");
+  assert.equal(await form.locator("[name=title]").inputValue(),"Elle girildi");
+  await page.click("#profile-submit");
+  await page.waitForSelector('#profile-save-status[data-state="warning"]');
+  assert.match(await page.textContent("#profile-save-status"),/Eylem 62/);
+  fail=false;
+  await page.click("#profile-submit");
+  await page.waitForSelector('#profile-save-status[data-state="success"]');
+  assert.match(await page.textContent("#profile-save-status"),/1 eylem kaydedildi/);
+  assert.equal(await page.inputValue("#parse-input"),text);
+  assert.equal(writes.filter(([m,p])=>m==="POST"&&p==="/api/people").length,1);
+  assert.ok(writes.some(([m,p])=>m==="PUT"&&p==="/api/people/p"));
+  assert.deepEqual(errors,[]);
+});
+
 test("local files are scoped to case and person; merge leaves the profile unchanged", async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE });
   try {

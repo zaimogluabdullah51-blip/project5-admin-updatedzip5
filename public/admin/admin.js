@@ -1674,9 +1674,9 @@ function parseSanikKimligi(textBlock) {
   let organization = "";
   let titleVal = "";
 
-  const fullOrgTitleMatch = body.match(/,\s*([^\n,]+?)\s+bünyesinde\s+(.*?)\s+olarak\s+görev/i);
+  const fullOrgTitleMatch = body.normalize("NFC").match(/^[^,\n]+,\s*([^,;\n]+?)\s+(?:bünyesinde|nezdinde)\s+([^,;\n]+?)\s+olarak\s+(?:görev|çalış)/iu);
   if (fullOrgTitleMatch) {
-    organization = fullOrgTitleMatch[1].trim();
+    organization = fullOrgTitleMatch[1].split(/\s+iştiraki\s+/iu).pop().trim();
     titleVal = fullOrgTitleMatch[2].trim();
   } else {
     const orgBeforeMatch = body.match(/([A-ZÇĞİÖŞÜİ][A-ZÇĞİÖŞÜİa-zçğıöşü\s.]+?)\s+bünyesinde/i);
@@ -1708,7 +1708,7 @@ function parseSanikKimligi(textBlock) {
   // Supports inline format:
   // "👤 SANIK: Ad Soyad, Kurum A.Ş. yönetim kurulu üyesidir. Ayrıca ..."
   if (!organization || !titleVal) {
-    const inlineSentence = body.split(".")[0].trim();
+    const inlineSentence = body.split(/(?<!\b[A-ZÇĞİÖŞÜ]|Ltd)\.(?=\s|$)/u)[0].trim();
     const afterComma = inlineSentence.includes(",") ? inlineSentence.split(",").slice(1).join(",").trim() : "";
     if (afterComma) {
       const orgInlineMatch = afterComma.match(/([A-ZÇĞİÖŞÜİ][A-Za-zÇĞİÖŞÜçğıöşü0-9\s.&'’-]*?(?:A\.Ş\.?|Ltd\.?|Holding|Üniversitesi|Vakfı|Vakıf|Derneği|Belediyesi|Müdürlüğü|Başkanlığı))/u);
@@ -2325,7 +2325,15 @@ function applyParsedToForm(parsed) {
 
   setInput(profileForm, "summary", parsed.summary || "");
 
-  if (parsed.profiles[0] && parseInput.dataset.generated !== "true") {
+  if (parsed.profiles[0] && parseInput.dataset.generated === "true") {
+    const profile = parsed.profiles[0];
+    const normalize = s => cleanName(s).normalize("NFC").replace(/\s+/g, " ").toLocaleLowerCase("tr");
+    if (profile.name && normalize(profile.name) === normalize(profileForm.elements.namedItem("name").value)) {
+      for (const key of ["organization", "title"]) {
+        if (profile[key] && !profileForm.elements.namedItem(key).value.trim()) setInput(profileForm, key, profile[key]);
+      }
+    }
+  } else if (parsed.profiles[0]) {
     const profile = parsed.profiles[0];
     const rawRole = profile.role || "Sanık";
 
@@ -2557,8 +2565,22 @@ caseForm.addEventListener("submit", async (event) => {
   sync();
 });
 
+const profileSubmit = document.getElementById("profile-submit");
+const profileStatus = document.getElementById("profile-save-status");
+let pendingCaseLink;
+function showProfileStatus(state, text) {
+  profileStatus.dataset.state = state;
+  profileStatus.textContent = text;
+}
+for (const type of ["input", "reset", "profile-selected", "profile-parsed"]) {
+  profileForm.addEventListener(type, () => {
+    if (!profileSubmit.disabled) showProfileStatus("", "");
+  });
+}
+
 profileForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (profileSubmit.disabled) return;
   const formData = new FormData(profileForm);
   const editId = formData.get("editId");
   const caseId = activeCaseSelect.value;
@@ -2595,6 +2617,19 @@ profileForm.addEventListener("submit", async (event) => {
     }
   };
 
+  profileSubmit.disabled = true;
+  profileSubmit.textContent = "Kaydediliyor…";
+  showProfileStatus("pending", profilePayload.name + " kaydediliyor…");
+  const locked = document.querySelectorAll("#profile-form > :not(.profile-save), #profile-form-reset, #profile-list");
+  locked.forEach(el => { el.inert = true; });
+  const warnings = new Set();
+  let step = "Profil";
+  let saved = false;
+  let actionCount = 0;
+  async function write(url, options) {
+    const result = await fetch(url, options);
+    if (!result.ok) throw Error(String(result.status));
+  }
   try {
     let res;
     if (editId) {
@@ -2612,30 +2647,42 @@ profileForm.addEventListener("submit", async (event) => {
     }
     if (res.ok) {
       const person = await res.json();
+      if (!person.id) throw Error("Profil kimliği eksik.");
+      saved = true;
+      // Preserve the NotebookLM draft and retry partial writes on the same person.
+      setInput(profileForm, "editId", person.id);
+      profileFormTitle.textContent = "Düzenleniyor: " + profilePayload.name;
+      profileFormReset.style.display = "inline-block";
+      if (!editId && caseId) pendingCaseLink = { caseId, personId: person.id };
       if (saveDefense) {
         try {
           await saveDefense(person.id);
         } catch {
-          alert("Profil kaydedildi ama belgeler bu tarayıcıya kaydedilemedi. Asıl dosyaları saklayın.");
+          warnings.add("Belgeler bu tarayıcıya kaydedilemedi. Asıl dosyaları saklayın.");
         }
       }
-      if (!editId && caseId) {
-        await fetch("/api/case-people", {
+      if (pendingCaseLink?.personId === person.id && pendingCaseLink.caseId === caseId) {
+        step = "Dava bağlantısı";
+        await write("/api/case-people", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ caseId, personId: person.id })
         });
+        pendingCaseLink = null;
       }
       if (lastParsed && lastParsed.accusations.length > 0) {
         if (editId) {
-          await fetch(`/api/actions?personId=${person.id}${caseId ? '&caseId=' + caseId : ''}`, { method: "DELETE" });
+          step = "Önceki eylemlerin temizlenmesi";
+          await write(`/api/actions?personId=${person.id}${caseId ? '&caseId=' + caseId : ''}`, { method: "DELETE" });
         }
         const allMentionedNames = new Map();
         for (const acc of lastParsed.accusations) {
           const actionNumsForAcc = normalizeActionNumsForSave(acc.actionNums || []);
           const perActionNums = actionNumsForAcc.length ? actionNumsForAcc : [""];
           for (const actionNum of perActionNums) {
-            await fetch("/api/actions", {
+            step = actionNum ? "Eylem " + actionNum : "Suçlama";
+            showProfileStatus("pending", step + " kaydediliyor…");
+            await write("/api/actions", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -2654,6 +2701,7 @@ profileForm.addEventListener("submit", async (event) => {
                 })
               })
             });
+            actionCount++;
           }
           (acc.mentionedNames || []).forEach(mn => {
             const entry = typeof mn === "string" ? { name: mn, roles: ["unknown"] } : mn;
@@ -2668,28 +2716,35 @@ profileForm.addEventListener("submit", async (event) => {
           const roles = normalizeRoles(mn);
           const roleStr = roles.filter(r => r !== "unknown").join(",") || roles[0];
           try {
-            await fetch("/api/people/find-or-create", {
+            await write("/api/people/find-or-create", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ name: cleanName(mn.name), role: roleStr, caseId })
             });
-          } catch (e) {}
+          } catch {
+            warnings.add("İlgili kişilerin tümü kaydedilemedi.");
+          }
         }
       }
+      step = "Profil listesinin yenilenmesi";
+      showProfileStatus("pending", "Profil kaydedildi. Liste yenileniyor…");
       await sync();
-      const savedPerson = cachedServerPeople.find(p => p.id === person.id);
-      if (savedPerson) {
-        editProfile(savedPerson);
-      }
+      const count = actionCount ? " ve " + actionCount + " eylem" : "";
+      showProfileStatus(warnings.size ? "warning" : "success",
+        profilePayload.name + " profili" + count + " kaydedildi. " + [...warnings].join(" "));
       return;
     } else {
-      alert("Profil sunucuya kaydedilemedi.");
+      showProfileStatus("error", "Profil kaydedilemedi. Sunucu yanıtı: " + res.status);
     }
   } catch (err) {
-    alert("Sunucuya bağlantı hatası.");
+    showProfileStatus(saved ? "warning" : "error", saved
+      ? "Profil kaydedildi. " + step + " tamamlanamadı. Taslak korundu."
+      : "Kayıt doğrulanamadı. Tekrar denemeden önce profil listesini kontrol edin.");
+  } finally {
+    locked.forEach(el => { el.inert = false; });
+    profileSubmit.disabled = false;
+    profileSubmit.textContent = "Kaydet";
   }
-
-  sync();
 });
 
 function formatDateForInput(dateStr) {

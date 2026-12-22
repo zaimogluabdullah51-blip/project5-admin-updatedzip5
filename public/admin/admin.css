@@ -145,6 +145,21 @@ body {
   background: rgba(17, 24, 39, 0.6);
 }
 
+.profile-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+#profile-submit { min-width: 126px; }
+#profile-submit:disabled { opacity: .7; cursor: wait; }
+#profile-save-status { flex: 1 1 210px; overflow-wrap: anywhere; }
+#profile-save-status[data-state="success"] { color: #6ee7b7; }
+#profile-save-status[data-state="warning"] { color: #fcd34d; }
+#profile-save-status[data-state="error"] { color: #fca5a5; }
+
 #actions-container {
   display: grid;
   gap: 12px;
