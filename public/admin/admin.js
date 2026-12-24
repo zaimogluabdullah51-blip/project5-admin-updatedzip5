@@ -1605,27 +1605,34 @@ function extractNamesFromText(text) {
   return Array.from(names);
 }
 
-function parseTck(text) {
+function parseTck(text, explicit = false) {
   const codes = new Set();
-  const regex = /TCK\s*(\d{2,3})(?:\/([\w.-]+))?/gi;
-  let match;
-  while ((match = regex.exec(text)) !== null) {
-    const base = match[1];
-    const suffix = match[2];
-    if (suffix) {
-      codes.add(`TCK ${base}/${suffix}`);
-    } else {
-      codes.add(`TCK ${base}`);
-    }
-    const rest = text.slice(match.index + match[0].length);
-    const lineRest = rest.split(/\n/)[0];
-    const shortMatches = lineRest.match(/\b(\d+\.[a-z0-9-]+)\b/gi);
-    if (shortMatches) {
-      shortMatches.forEach((seg) => codes.add(`TCK ${base}/${seg}`));
+  for (const line of text.split(/\r?\n/)) {
+    // A different law ends the TCK list, even on the same line.
+    const chunks = line.split(/(?<!\p{L})(TCK|CMK|TMK|HMK|VUK|CMUK|İİK|KVKK|\d{4}\s+sayılı)(?!\p{L})/giu);
+    for (let i = 0; i < chunks.length; i += 2) {
+      if (i === 0 ? !explicit : chunks[i - 1].toUpperCase() !== "TCK") continue;
+      const list = chunks[i].replace(/^\s*(?:m(?:adde)?\.?\s*)?:?\s*/i, "");
+      let article = "", paragraph = "";
+      for (const part of list.split(/\s*(?:[,;]|\buyarınca\b|\bdelaleti(?:yle| ile)\b|\bve\b)\s*/iu)) {
+        const m = part.match(/^(\d{1,3})(?:\/(\d+)(?:[.-]([a-zçğıöşü]|\d+)(?:-(\d+))?)?)?(?![\d/])/iu);
+        if (m) {
+          if (article && !m[2] && /^\d+\.[a-z]/i.test(part)) {
+            codes.add("TCK " + article + "/" + part.match(/^\d+\.[a-z](?:-\d+)?/i)[0].replace(".", "-").toUpperCase());
+            continue;
+          }
+          article = m[1];
+          paragraph = m[2];
+          // Numeric shorthand such as 252/1-3 is ambiguous. Index the article,
+          // without guessing whether the author meant two paragraphs or a range.
+          const suffix = /^\d+$/.test(m[3]) ? "" : m.slice(2).filter(Boolean).join("-").toUpperCase();
+          codes.add("TCK " + article + (suffix ? "/" + suffix : ""));
+        } else if (article && paragraph && /^[a-zçğıöşü]$/iu.test(part.trim())) {
+          codes.add("TCK " + article + "/" + paragraph + "-" + part.trim().toUpperCase());
+        }
+      }
     }
   }
-  const standalone = text.match(/\b\d{2,3}\/[0-9a-zA-Z.-]+\b/g) || [];
-  standalone.forEach((seg) => codes.add(`TCK ${seg}`));
   return Array.from(codes);
 }
 
@@ -1819,13 +1826,27 @@ function parseMentionedNames(block) {
   };
 
   const mentionedNames = [];
-  const mnSection = block.match(/👥\s*(?:GEÇEN\s*İSİMLER|(?:[A-ZÇĞİÖŞÜa-zçğıöşü\s]+\s+)?DAHLİ\s*OLANLAR)\s*:?\s*([\s\S]*?)(?=🚨|📂|👤|🚩|🖼|$)/u);
-  if (!mnSection) {
-    return [];
-  }
+  const mnBody = splitInvolvement(block).people;
+  if (!mnBody) return [];
+  const mnLines = mnBody.split("\n").map(l => l.trim().replace(/^(?:[-•*]+|\d+[.)])\s*/, "")).filter(Boolean);
 
-  const mnBody = mnSection[1].trim();
-  const mnLines = mnBody.split("\n").map(l => l.trim()).filter(l => l && !/^(🚨|📂|👤|🚩)/.test(l));
+  function addEntry(name, labels, context) {
+    const mapped = labels.map(label => Object.entries(roleMap).find(([key]) =>
+      key.toLocaleLowerCase("tr") === label.toLocaleLowerCase("tr"))?.[1]);
+    const descriptions = labels.filter((_, i) => !mapped[i]);
+    const roles = mapped.filter(Boolean);
+    const names = name.split(/\s*,\s*|\s+ve\s+/iu);
+    // Do not split organizations or a shared surname into stray first names.
+    const individual = names.every(n => /^(?:\p{Lu}[\p{L}’'.-]*\s+){1,4}\p{Lu}[\p{L}’'.-]*$/u.test(n))
+      && !/(?:A\.Ş|Ltd|Bakanlığı|Belediyesi|Müdürlüğü|Şirketi|Başkanlığı)/iu.test(name);
+    for (const person of individual ? names : [name]) {
+      if (!person) continue;
+      mentionedNames.push({
+        name: person, roles: roles.length ? [...roles] : ["unknown"],
+        context: [descriptions.join("/"), context].filter(Boolean).join(": ")
+      });
+    }
+  }
 
   function parseLineEntries(line) {
     const entries = [];
@@ -1853,12 +1874,7 @@ function parseMentionedNames(block) {
         if (lastPeriod >= 0) finalContext = rawContext.substring(0, lastPeriod).trim();
       }
       const parsedRoles = rp.roles.split(/[\/,]/).map(r => r.trim()).filter(Boolean);
-      const mappedRoles = parsedRoles.map(r => roleMap[r] || "unknown").filter(Boolean);
-      entries.push({
-        name: nameText,
-        roles: mappedRoles.length ? mappedRoles : ["unknown"],
-        context: finalContext
-      });
+      entries.push({ name: nameText, labels: parsedRoles, context: finalContext });
     }
     return entries;
   }
@@ -1866,11 +1882,12 @@ function parseMentionedNames(block) {
   for (const line of mnLines) {
     const entries = parseLineEntries(line);
     if (entries.length > 0) {
-      mentionedNames.push(...entries);
+      for (const entry of entries) addEntry(entry.name, entry.labels, entry.context);
     } else {
       const simpleName = line.replace(/^[-•]\s*/, "").trim();
       if (simpleName && /[A-ZÇĞİÖŞÜ]/.test(simpleName[0])) {
-        mentionedNames.push({ name: simpleName, roles: ["unknown"], context: "" });
+        const plain = simpleName.match(/^([^:]+?)(?:\s*\(([^)]+)\))?(?:\s*:\s*(.*))?$/);
+        if (plain) addEntry(plain[1].trim(), plain[2] ? [plain[2]] : [], plain[3] || "");
       }
     }
   }
@@ -1879,8 +1896,9 @@ function parseMentionedNames(block) {
 
 function parseAccusationSections(block) {
   const fields = { claim: "", evidence: "", defense: "" };
-  const body = block.split("👥", 1)[0];
-  const headers = [...body.matchAll(/(?:^|[ \t]+(?=[^\s:]+[ \t]*:))[ \t]*(İDDİA|DELİL(?:LER)?|SAVUNMA)[ \t]*(?::|(?=\r?$))/gim)];
+  const body = splitInvolvement(block).body;
+  const headers = [...body.matchAll(/(?:^|[ \t]+(?=[^\s:]+[ \t]*:))[ \t]*(İDDİA|DELİL(?:LER)?|SAVUNMA)[ \t]*(?::|(?=\r?$))/gim)]
+    .filter(h => !h.index || body[h.index - 1] === "\n" || h[1] === h[1].toLocaleUpperCase("tr"));
   headers.forEach((header, i) => {
     const label = header[1].toLocaleUpperCase("tr");
     const field = label === "İDDİA" ? "claim" : label === "SAVUNMA" ? "defense" : "evidence";
@@ -1888,6 +1906,15 @@ function parseAccusationSections(block) {
     fields[field] = [fields[field], value].filter(Boolean).join("\n\n");
   });
   return fields;
+}
+
+function splitInvolvement(block) {
+  const header = /(?:👥\uFE0F?\s*|^[ \t]*)\**[ \t]*(?:(?:OLAY(?:LA|A|DA)\s+)?DAH[İIiı]?L[İIiı]?\s+OLANLAR|GEÇEN\s+[İI]S[İI]MLER|[İI]LG[İI]L[İI]\s+K[İI]Ş[İI]LER)[ \t*]*(?::[ \t*]*|(?=\r?$))/imu.exec(block);
+  if (!header) return { body: block, people: "" };
+  return {
+    body: block.slice(0, header.index),
+    people: block.slice(header.index + header[0].length).split(/🚨|📂|👤|🚩|🖼/u)[0].trim()
+  };
 }
 
 function parsePastedText(text) {
@@ -2011,7 +2038,7 @@ function parsePastedText(text) {
 
     let blockTckCodes = [];
     if (tckMatch) {
-      blockTckCodes = parseTck(tckMatch[1]);
+      blockTckCodes = parseTck(tckMatch[1], true);
     }
     if (!blockTckCodes.length) {
       blockTckCodes = parseTck(block);
@@ -2031,8 +2058,8 @@ function parsePastedText(text) {
   const allEylemFromAccs = result.accusations.flatMap(a => a.actionNums);
   result.actionNumbers = Array.from(new Set([...result.actionNumbers, ...allEylemFromAccs]));
 
-  if (!result.tckCodes.length) result.tckCodes = parseTck(text);
   const allTckFromAccs = result.accusations.flatMap(a => a.tckCodes);
+  if (!result.tckCodes.length && !allTckFromAccs.length) result.tckCodes = parseTck(text);
   result.tckCodes = Array.from(new Set([...result.tckCodes, ...allTckFromAccs]));
 
   return result;
@@ -2083,7 +2110,7 @@ function renderMentionedNamesForCard(container, accIdx) {
     const topRow = document.createElement("div");
     topRow.className = "mentioned-name-top-row";
     topRow.innerHTML = `
-      <span class="mentioned-name-text">${entry.name}</span>
+      <span class="mentioned-name-text">${escapeHtml(entry.name)}</span>
       <button type="button" class="btn-remove-name" title="Çıkar">&times;</button>
     `;
 
@@ -2348,7 +2375,8 @@ function applyParsedToForm(parsed) {
 
   setInput(profileForm, "summary", parsed.summary || "");
 
-  if (parsed.profiles[0] && parseInput.dataset.generated === "true") {
+  const editing = !!profileForm.elements.editId.value;
+  if (parsed.profiles[0] && (editing || parseInput.dataset.generated === "true")) {
     const profile = parsed.profiles[0];
     const normalize = s => cleanName(s).normalize("NFC").replace(/\s+/g, " ").toLocaleLowerCase("tr");
     if (profile.name && normalize(profile.name) === normalize(profileForm.elements.namedItem("name").value)) {
@@ -2377,7 +2405,7 @@ function applyParsedToForm(parsed) {
     setRoleCheckboxes(mappedRoles);
   }
 
-  if (parseInput.dataset.generated !== "true") setInput(profileForm, "sentenceDemand", parsed.sentenceDemand || "");
+  if (!editing && parseInput.dataset.generated !== "true") setInput(profileForm, "sentenceDemand", parsed.sentenceDemand || "");
   if (parsed.photo) {
     setInput(profileForm, "photo", parsed.photo);
   }
@@ -2616,6 +2644,8 @@ profileForm.addEventListener("submit", async (event) => {
         claim: acc.claim || "",
         evidence: acc.evidence || "",
         defense: acc.defense || "",
+        mentionedNames: acc.mentionedNames || [],
+        tckCodes: acc.tckCodes || [],
         actionNums: normalizeActionNumsForSave(acc.actionNums || [])
       }))
     : null;
@@ -2700,7 +2730,6 @@ profileForm.addEventListener("submit", async (event) => {
           step = "Önceki eylemlerin temizlenmesi";
           await write(`/api/actions?personId=${person.id}${caseId ? '&caseId=' + caseId : ''}`, { method: "DELETE" });
         }
-        const allMentionedNames = new Map();
         for (const acc of lastParsed.accusations) {
           const actionNumsForAcc = normalizeActionNumsForSave(acc.actionNums || []);
           const perActionNums = actionNumsForAcc.length ? actionNumsForAcc : [""];
@@ -2727,27 +2756,6 @@ profileForm.addEventListener("submit", async (event) => {
               })
             });
             actionCount++;
-          }
-          (acc.mentionedNames || []).forEach(mn => {
-            const entry = typeof mn === "string" ? { name: mn, roles: ["unknown"] } : mn;
-            entry.roles = normalizeRoles(entry);
-            if (entry.name) {
-              const key = entry.name.toLowerCase().trim();
-              if (!allMentionedNames.has(key)) allMentionedNames.set(key, entry);
-            }
-          });
-        }
-        for (const [, mn] of allMentionedNames) {
-          const roles = normalizeRoles(mn);
-          const roleStr = roles.filter(r => r !== "unknown").join(",") || roles[0];
-          try {
-            await write("/api/people/find-or-create", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name: cleanName(mn.name), role: roleStr, caseId })
-            });
-          } catch {
-            warnings.add("İlgili kişilerin tümü kaydedilemedi.");
           }
         }
       }
