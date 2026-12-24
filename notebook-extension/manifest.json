@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "DavaTakibi · NotebookLM",
+  "version": "0.4.0",
+  "web_accessible_resources": [{
+    "resources": ["local/*"],
+    "matches": ["https://www.davatakibi.com/*"]
+  }],
+  "description": "Seçtiğiniz defterde profil sorgularını sırayla çalıştırır.",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "Bu defteri DavaTakibi için seç"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://notebook.google.com/*",
+        "https://notebooklm.google.com/*"
+      ],
+      "world": "MAIN",
+      "js": ["picker.js"]
+    },
+    {
+      "matches": [
+        "https://www.davatakibi.com/admin/index.html*"
+      ],
+      "js": [
+        "prompts.js", "panel.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://notebook.google.com/*",
+        "https://notebooklm.google.com/*"
+      ],
+      "js": [
+        "sources.js",
+        "notebook.js"
+      ]
+    }
+  ]
+}

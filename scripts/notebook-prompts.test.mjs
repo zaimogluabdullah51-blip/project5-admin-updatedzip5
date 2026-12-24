@@ -2,7 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inventory, charges, detail, merge } from "./notebook-prompts.mjs";
-import { readInventory } from "../public/admin/notebook-prompts.mjs";
+import { readInventory, actionPlan } from "../public/admin/notebook-prompts.mjs";
+
+test("grouped charges expand without importing an unresolved action",()=>{
+  const ids="62, 75, 82, 83, 87, 88, 91, 97";
+  const raw=`👤 SANIK: Test, görevli.
+⚖️ SAVCILIK SUÇLAMALARI:
+Savcılık, iddia ediyor. Eylem ${ids}, 118.
+🚨 SUÇLAMA 1: A EYLEM: Eylem ${ids} TCK: TCK 1
+🚨 SUÇLAMA 2: B EYLEM: Eylem 118 TCK: TCK 2
+KONTROL GEREKLİ: 00001681 belge 2026 Eylem 84 doğrulanamadı.`;
+  const plan=actionPlan("Test",raw);
+  assert.deepEqual(plan.items.map(i=>i.number),[...ids.split(", "),"118"]);
+  assert.match(plan.items.at(-1).header,/SUÇLAMA 9: B\nEYLEM: Eylem 118\nTCK: TCK 2/);
+  assert.match(plan.review,/Eylem 84/);
+  assert.throws(()=>actionPlan("Test",raw.replace("84","118")),/hem listede/);
+  assert.throws(()=>actionPlan("Test",raw.replace("Eylem 84","belge")),/Kontrol/);
+});
 
 test("separate source sections and preserve quotations", () => {
   const source = readFileSync(new URL("../public/admin/admin.js", import.meta.url), "utf8");

@@ -50,6 +50,37 @@ export function readInventory(person, text) {
   return { headers, overview: `👤 SANIK: ${bio}\n\n⚖️ SAVCILIK SUÇLAMALARI:\n\n${summary}` };
 }
 
+// Preserve the raw inventory; only explicitly numbered, separate warnings
+// can be set aside without resolving a conflict in the charge list.
+export function actionPlan(person, text) {
+  const lines=clean(text).split("\n");
+  const start=lines.findIndex(line=>/^\s*KONTROL GEREKLİ\s*:/u.test(line));
+  const review=start<0?"":lines.slice(start).join("\n");
+  const held=new Set();
+  if(review){
+    for(const line of review.split("\n").filter(l=>l.trim())){
+      const numbers=[...line.matchAll(/\b[Ee]ylem\s+(\d+)\b/g)];
+      if(!/^\s*KONTROL GEREKLİ\s*:/u.test(line)||numbers.length!==1 ||
+         /🚨|EYLEM:|TCK:|[Ee]ylem\s+\d+\s*(?:[-–,]|ve)\s*\d/.test(line))
+        throw Error("Kontrol notundaki eylemi kaynakla doğrulayın.");
+      held.add(numbers[0][1]);
+    }
+  }
+  const {headers,overview}=readInventory(person,start<0?text:lines.slice(0,start).join("\n"));
+  const items=[];
+  for(const header of headers){
+    const [title,line,law]=header.split("\n");
+    if(!/^EYLEM:\s*(?:Eylem\s+)?[1-9]\d*(?:(?:\s*,\s*|\s+ve\s+)(?:Eylem\s+)?[1-9]\d*)*$/.test(line))
+      throw Error("Eylem numaralarını tek tek kontrol edin: "+line);
+    for(const number of new Set(line.match(/\d+/g))){
+      if(held.has(number)) throw Error("Eylem "+number+" hem listede hem kontrol notunda.");
+      const heading=title.replace(/^🚨 SUÇLAMA \d+:/,"🚨 SUÇLAMA "+(items.length+1)+":");
+      items.push({number,header:[heading,"EYLEM: Eylem "+number,law].join("\n")});
+    }
+  }
+  return {items,review,overview};
+}
+
 function clean(text) {
   return text.replace(/\r\n?/g, "\n").trim();
 }
@@ -110,16 +141,11 @@ ${detailExample}
 --- ÖRNEK SONU ---
 
 İlk satır KİŞİ: ${person}
-Ardından gerçek 🚨, EYLEM ve TCK satırlarını aynen kopyala. Başlıkları örnekteki sırayla yaz. Markdown, kaynak notu, dosya adı, sayfa veya açıklama ekleme.
-İDDİA: Savcılığın iddiası olarak anlat.
-DELİLLER: Her delili kısa başlıkla isnada bağla. Anılan belgeyi görmüş gibi yazma.
-Savunma altında her alıntı ayrı paragraf; arada boş satır bırak. Konuşana göre:
-Üç kelimelik başlık (Kendisi): "Birebir alıntı"
-veya
-Üç kelimelik başlık (Müdafii): "Birebir alıntı"
-Kişinin sözlerine öncelik ver. Başkasından aktarılan sözü, ilgisiz genel reddi alma. Kesme, birleştirme, düzeltme. Özgü savunma yoksa yalnız: ${missing}
-👥 OLAYLA DAHLİ OLANLAR: Her kişinin sıfatını ve bağını yaz.
-Diğer eksiklerde "İncelenen belgelerde bulunamadı." yaz. Göndermeden sessizce kontrol et: başlıklar 3-4 kelime, alıntılar birebir, isim, tutar ve tarihler kaynakla aynı mı? Konuşan belirsizse veya kişi, isnat, eylem ya da sevk uyuşmazsa yalnız "KONTROL GEREKLİ" ve nedeni yaz.`;
+Gerçek 🚨, EYLEM ve TCK satırlarını aynen kopyala. Markdown, referans, açıklama ekleme.
+İDDİA savcılığa atfedilsin. DELİLLER: Her delilin isnada bağını açıkla; görmediğin belgeyi belirt.
+Savunma: Önce sanık. Her itiraz ayrı paragraf: 3-4 kelimelik başlık (Kendisi) veya (Müdafii): "Birebir alıntı". Kesme, birleştirme, düzeltme; aktarılan sözü ve ilgisiz reddi alma. Yoksa: ${missing}
+👥 OLAYLA DAHLİ OLANLAR: Olay, değerlendirme, imza listelerini karşılaştır. Tarih/firma/ihale no bazında başkan, muhasip, uzman, diğer fiili üyeler, yetkili ve tarafları tara. Yaklaşık maliyet ile ihale komisyonunu ayır. Her kişi ayrı paragraf: Ad Soyad (Sıfat): Belgeli bağ (iddia/beyan). Kendisi, salt müdafi ve sadece adı geçenleri dışla. Ortak dosya temas değildir.
+Diğer eksiklerde "İncelenen belgelerde bulunamadı." Belirsiz konuşmacı veya kişi/isnat/eylem/sevk uyuşmazlığında yalnız "KONTROL GEREKLİ" ve nedeni yaz.`;
 }
 
 export function merge(person, headers, answers) {
