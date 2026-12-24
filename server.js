@@ -3602,6 +3602,25 @@ app.put("/api/cases/:id", requireAuthApi, durable(async (req, res) => {
   }
 }));
 
+// Keep unparsed text out of public people and case responses.
+async function saveProfileSource(personId, { sourceText, sourceCaseId }) {
+  if (typeof sourceText !== "string" || !sourceText.trim()) return;
+  await run(`INSERT INTO profile_sources (case_id, person_id, source_text) VALUES (?, ?, ?)
+    ON CONFLICT(case_id, person_id) DO UPDATE SET source_text = excluded.source_text`,
+    [sourceCaseId || "", personId, sourceText]);
+}
+
+app.get("/api/admin/profile-source/:id", requireAuthApi, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const row = await get("SELECT source_text FROM profile_sources WHERE person_id = ? AND case_id = ?",
+      [req.params.id, req.query.caseId || ""]);
+    res.json({ sourceText: row?.source_text ?? "" });
+  } catch {
+    res.status(500).json({ error: "Profil metni yüklenemedi." });
+  }
+});
+
 app.post("/api/people", requireAuthApi, durable(async (req, res) => {
   try {
     if (!req.body.name) return res.status(400).json({ error: "Name is required." });
@@ -3611,6 +3630,7 @@ app.post("/api/people", requireAuthApi, durable(async (req, res) => {
       tck_articles: filterKnownTckCodes(req.body.tck_articles, definedTckCodes)
     };
     const record = await createPerson(payload);
+    await saveProfileSource(record.id, req.body);
     res.status(201).json(record);
   } catch (err) {
     res.status(500).json({ error: "Failed to create person." });
@@ -3663,6 +3683,7 @@ app.put("/api/people/:id", requireAuthApi, durable(async (req, res) => {
       ]
     );
 
+    await saveProfileSource(req.params.id, b);
     const updated = await get("SELECT * FROM people WHERE id = ?", [req.params.id]);
     res.json({
       ...updated,
@@ -4847,6 +4868,7 @@ app.delete("/api/cases/:id", requireAuthApi, durable(async (req, res) => {
       await indictments.remove(req.params.id);
     }
     await run("DELETE FROM case_officials WHERE case_id = ?", [req.params.id]);
+    await run("DELETE FROM profile_sources WHERE case_id = ?", [req.params.id]);
     await run("DELETE FROM actions WHERE case_id = ?", [req.params.id]);
     await run("DELETE FROM case_people WHERE case_id = ?", [req.params.id]);
     await run("DELETE FROM cases WHERE id = ?", [req.params.id]);
@@ -4858,6 +4880,7 @@ app.delete("/api/cases/:id", requireAuthApi, durable(async (req, res) => {
 
 app.delete("/api/people/:id", requireAuthApi, durable(async (req, res) => {
   try {
+    await run("DELETE FROM profile_sources WHERE person_id = ?", [req.params.id]);
     await run("DELETE FROM actions WHERE person_id = ?", [req.params.id]);
     await run("DELETE FROM case_people WHERE person_id = ?", [req.params.id]);
     await run("DELETE FROM people WHERE id = ?", [req.params.id]);

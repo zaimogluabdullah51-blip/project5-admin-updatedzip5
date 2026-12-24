@@ -21,11 +21,12 @@ test("restart, concurrent saves, stale writer and storage outage", async () => {
     const db = new sqlite3.Database(":memory:");
     const all = (s, params = []) => new Promise((resolve, reject) =>
       db.all(s, params, (err, rows) => err ? reject(err) : resolve(rows)));
-    for (const table of tables) await all("CREATE TABLE " + table + " (id TEXT PRIMARY KEY)");
+    for (const table of [...tables, "profile_sources"]) await all("CREATE TABLE " + table + " (id TEXT PRIMARY KEY)");
     const store = editorialStore({ all, run: all, key: "test", url: "test", request });
     await store.restore();
     const save = store.wrap(async (id, res) => {
       await all("INSERT INTO people VALUES (?)", [id]);
+      await all("INSERT INTO profile_sources VALUES (?)", [id + "\n\nÖzgün metin"]);
       res.status(201).json({id});
     });
     return {
@@ -34,7 +35,8 @@ test("restart, concurrent saves, stale writer and storage outage", async () => {
         await save(id, { status(code) { status = code; return this; }, json() {} });
         return status;
       },
-      list: () => all("SELECT * FROM people ORDER BY id")
+      list: () => all("SELECT * FROM people ORDER BY id"),
+      sources: () => all("SELECT * FROM profile_sources ORDER BY id")
     };
   }
   const a = await start(), stale = await start();
@@ -47,4 +49,5 @@ test("restart, concurrent saves, stale writer and storage outage", async () => {
   offline = false;
   assert.deepEqual(await a.list(), [{id:"a"}, {id:"b"}]);
   assert.deepEqual(await (await start()).list(), await a.list());
+  assert.deepEqual(await (await start()).sources(), [{id:"a\n\nÖzgün metin"}, {id:"b\n\nÖzgün metin"}]);
 });

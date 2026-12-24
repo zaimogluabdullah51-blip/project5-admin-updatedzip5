@@ -859,7 +859,21 @@ function resetCaseForm() {
   judgeTypeSelect.dispatchEvent(new Event("change"));
 }
 
+let selectionVersion = 0;
+function lockProfileLoad(locked) {
+  parseInput.readOnly = locked;
+  parseBtn.disabled = locked;
+  profileSubmit.disabled = locked;
+}
+
 async function editProfile(p) {
+  const version = ++selectionVersion;
+  parseInput.value = "";
+  delete parseInput.dataset.generated;
+  parseResults.innerHTML = "";
+  lastParsed = null;
+  lockProfileLoad(true);
+  showProfileStatus("pending", "Profil metni yükleniyor…");
   profileFormTitle.textContent = `Düzenleniyor: ${p.name}`;
   profileFormReset.style.display = "inline-block";
 
@@ -889,41 +903,49 @@ async function editProfile(p) {
 
   try {
     const caseId = activeCaseSelect.value;
-    const actionsRes = await fetch(`/api/actions?personId=${p.id}${caseId ? '&caseId=' + caseId : ''}`);
-    if (actionsRes.ok) {
-      const actions = await actionsRes.json();
-      if (actions.length > 0) {
-        lastParsed = {
-          summary: p.charge || p.summary || "",
-          sentenceDemand: p.sentence_demand || p.sentenceDemand || "",
-          tckCodes: [...currentTckCodes],
-          actionNumbers: [...currentActionNums],
-          profiles: [{ name: p.name, role: p.role || "defendant", organization: p.organization || "", title: p.title || "" }],
-          accusations: actions.map(a => ({
-            title: a.title || "",
-            actionNums: a.action_num ? a.action_num.split(",").map(n => n.trim()).filter(Boolean) : [],
-            tckCodes: sanitizeKnownTckCodes(Array.isArray(a.tck_codes) ? a.tck_codes : []),
-            claim: a.claim || "",
-            evidence: a.evidence || "",
-            defense: a.defense || "",
-            mentionedNames: Array.isArray(a.mentioned_names) ? a.mentioned_names : []
-          }))
-        };
-        renderActionCards(lastParsed);
-      } else {
-        lastParsed = null;
-      }
+    const [actionsRes, sourceRes] = await Promise.all([
+      fetch(`/api/actions?personId=${p.id}${caseId ? '&caseId=' + caseId : ''}`),
+      fetch(`/api/admin/profile-source/${encodeURIComponent(p.id)}?caseId=${encodeURIComponent(caseId)}`, { cache: "no-store" })
+    ]);
+    if (!sourceRes.ok || !actionsRes.ok) throw Error("Profile load failed");
+    const { sourceText } = await sourceRes.json();
+    const actions = await actionsRes.json();
+    if (selectionVersion !== version) return;
+    parseInput.value = sourceText;
+    lockProfileLoad(false);
+    showProfileStatus("", "");
+    if (actions.length > 0) {
+      lastParsed = {
+        summary: p.charge || p.summary || "",
+        sentenceDemand: p.sentence_demand || p.sentenceDemand || "",
+        tckCodes: [...currentTckCodes],
+        actionNumbers: [...currentActionNums],
+        profiles: [{ name: p.name, role: p.role || "defendant", organization: p.organization || "", title: p.title || "" }],
+        accusations: actions.map(a => ({
+          title: a.title || "",
+          actionNums: a.action_num ? a.action_num.split(",").map(n => n.trim()).filter(Boolean) : [],
+          tckCodes: sanitizeKnownTckCodes(Array.isArray(a.tck_codes) ? a.tck_codes : []),
+          claim: a.claim || "",
+          evidence: a.evidence || "",
+          defense: a.defense || "",
+          mentionedNames: Array.isArray(a.mentioned_names) ? a.mentioned_names : []
+        }))
+      };
+      renderActionCards(lastParsed);
     } else {
       lastParsed = null;
     }
   } catch (e) {
-    lastParsed = null;
+    if (selectionVersion !== version) return;
+    showProfileStatus("error", "Profil metni veya eylemler yüklenemedi. Profili yeniden seçin.");
   }
 
   profileForm.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function resetProfileForm() {
+  selectionVersion++;
+  lockProfileLoad(false);
   const selectedCase = activeCaseSelect.value;
   profileForm.reset();
   activeCaseSelect.value = selectedCase;
@@ -1396,6 +1418,7 @@ async function loadTimelineEditor(caseId) {
 }
 
 activeCaseSelect.addEventListener("change", async () => {
+  if (profileForm.elements.editId.value) resetProfileForm();
   const caseId = activeCaseSelect.value;
   if (caseId) {
     localStorage.setItem("dcc_admin_active_case", caseId);
@@ -2601,6 +2624,8 @@ profileForm.addEventListener("submit", async (event) => {
   const selectedRoles = getSelectedRoles();
   if (selectedRoles.length === 0) selectedRoles.push("defendant");
   const profilePayload = {
+    sourceCaseId: caseId,
+    sourceText: parseInput.value,
     name: cleanName(formData.get("name")),
     role: selectedRoles.join(","),
     organization: formData.get("organization"),

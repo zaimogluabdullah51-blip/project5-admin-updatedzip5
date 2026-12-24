@@ -1,6 +1,6 @@
 import { gzipSync, gunzipSync } from "node:zlib";
 
-const tables = ["cases", "people", "case_people", "actions", "officials", "case_officials", "eylem_summaries"];
+const tables = ["cases", "people", "case_people", "actions", "officials", "case_officials", "eylem_summaries", "profile_sources"];
 
 export function editorialStore({ all, run, url, key, request = fetch }) {
   let revision;
@@ -35,6 +35,7 @@ export function editorialStore({ all, run, url, key, request = fetch }) {
     const [row] = await res.json();
     if (!Number.isSafeInteger(row?.revision) || row.revision < 1) throw Error("Missing editorial snapshot");
     const data = JSON.parse(gunzipSync(Buffer.from(row.payload, "base64")));
+    if (!Object.hasOwn(data, "profile_sources")) data.profile_sources = [];
     if (!tables.every(t => Array.isArray(data[t]))) throw Error("Incomplete editorial snapshot");
     await transaction(async () => {
       for (const table of [...tables].reverse()) await run("DELETE FROM " + table);

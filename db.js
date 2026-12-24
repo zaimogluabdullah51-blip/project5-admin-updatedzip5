@@ -136,6 +136,10 @@ async function normalizeLegacyActionRows() {
 }
 
 async function init() {
+  await run(`CREATE TABLE IF NOT EXISTS profile_sources (
+    case_id TEXT NOT NULL, person_id TEXT NOT NULL, source_text TEXT NOT NULL,
+    PRIMARY KEY (case_id, person_id)
+  )`);
   await run(`
     CREATE TABLE IF NOT EXISTS cases (
       id TEXT PRIMARY KEY,
