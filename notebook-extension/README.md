@@ -1,4 +1,4 @@
-# DavaTakibi · NotebookLM 0.4.0
+# DavaTakibi · NotebookLM 0.4.1
 
 Mevcut profil için “Metni doğrula” tam paylaşım metnini kartlar halinde denetler. İtirazların kaynak alıntıları ilgili yerel savunma veya panelden okunan iddianameyle karşılaştırılır. Yalnız uygun eksikler için aynı deftere kart başına en fazla bir ek revizyon sorusu gider. Birebir eşleşme, bağlam veya konuşmacı doğruluğunu garanti etmez.
 

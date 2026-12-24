@@ -55,6 +55,10 @@ test("Notebook pilot: one inventory and two details into real parser input, no e
         sources.onclick=()=>{
           sources.setAttribute("aria-selected","true");
           for(const item of all) window.addSource(item.name.normalize("NFD"),false);
+          const pending=document.body.lastElementChild;
+          const checkbox=pending.lastChild;
+          checkbox.remove();
+          setTimeout(()=>pending.append(checkbox),600);
           sources.remove();
         };
         document.body.append(sources);

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DavaTakibi · NotebookLM",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "web_accessible_resources": [{
     "resources": ["local/*"],
     "matches": ["https://www.davatakibi.com/*"]

@@ -102,12 +102,18 @@ const sourceBridge = (() => {
     if (location.origin+location.pathname!==s.url)
       throw Error("Defter adresi değişti. Doğru defteri eklentiden yeniden seçin.");
   }
+  class PendingSourceRow extends Error {}
   async function until(s,fn,error) {
     const end=Date.now()+90000;
     do {
       verify(s);
-      const result=fn();
-      if (result) return result;
+      try {
+        const result=fn();
+        if (result) return result;
+      } catch (err) {
+        // NotebookLM can render the row before its checkbox. Never skip a row.
+        if (!(err instanceof PendingSourceRow)) throw err;
+      }
       await sleep(350);
     } while(Date.now()<end);
     throw Error(error);
@@ -116,7 +122,7 @@ const sourceBridge = (() => {
     return [...document.querySelectorAll('[data-testid="source-item"]')].map(row=>{
       const input=row.querySelector('input[type=checkbox]');
       const name=row.querySelector('button[aria-label]')?.getAttribute("aria-label");
-      if (!input || !name) throw Error("Kaynak satırı okunamadı.");
+      if (!input || !name) throw new PendingSourceRow("Kaynak satırı okunamadı.");
       return {input,name:norm(name),ready:!input.disabled && row.dataset.error!=="true" &&
         !row.querySelector('[role=progressbar],mat-spinner')};
     });
