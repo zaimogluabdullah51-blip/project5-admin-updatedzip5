@@ -30,13 +30,14 @@ export function editorialStore({ all, run, url, key, request = fetch }) {
     }
   }
 
-  async function restore() {
+  async function restore(migrate) {
     const res = await remote("?select=revision,payload&order=revision.desc&limit=1");
     const [row] = await res.json();
     if (!Number.isSafeInteger(row?.revision) || row.revision < 1) throw Error("Missing editorial snapshot");
     const data = JSON.parse(gunzipSync(Buffer.from(row.payload, "base64")));
     if (!Object.hasOwn(data, "profile_sources")) data.profile_sources = [];
     if (!tables.every(t => Array.isArray(data[t]))) throw Error("Incomplete editorial snapshot");
+    const changed = migrate?.(data, row.revision);
     await transaction(async () => {
       for (const table of [...tables].reverse()) await run("DELETE FROM " + table);
       for (const table of tables) {
@@ -49,6 +50,7 @@ export function editorialStore({ all, run, url, key, request = fetch }) {
       }
     });
     revision = row.revision;
+    if (changed) await persist();
     console.log("Editorial snapshot restored", revision, data.people.length, data.actions.length);
   }
 

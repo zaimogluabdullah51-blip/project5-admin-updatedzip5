@@ -397,6 +397,7 @@ async function init() {
   await ensureColumn("people", "related_profiles", "TEXT");
   await ensureColumn("people", "hierarchy", "TEXT");
   await ensureColumn("people", "is_external", "INTEGER");
+  await ensureColumn("people", "is_draft", "INTEGER DEFAULT 0");
   await ensureColumn("people", "organization", "TEXT");
   await ensureColumn("people", "title", "TEXT");
   await ensureColumn("people", "sentence_demand", "TEXT");
@@ -994,6 +995,7 @@ async function createPerson(payload) {
     related_profiles: payload.related_profiles || payload.relatedProfiles || [],
     hierarchy: payload.hierarchy || {},
     is_external: payload.is_external ? 1 : 0,
+    is_draft: payload.is_draft ? 1 : 0,
     organization: payload.organization || "",
     title: payload.title || "",
     sentence_demand: payload.sentence_demand || payload.sentenceDemand || "",
@@ -1002,8 +1004,8 @@ async function createPerson(payload) {
 
   await run(
     `INSERT INTO people
-      (id, name, role, charge, claim, evidence, photo_url, tck_articles, accusations, evidence_items, defense, related_profiles, hierarchy, is_external, organization, title, sentence_demand, action_numbers)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, name, role, charge, claim, evidence, photo_url, tck_articles, accusations, evidence_items, defense, related_profiles, hierarchy, is_external, organization, title, sentence_demand, action_numbers, is_draft)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       record.id,
       record.name,
@@ -1022,7 +1024,8 @@ async function createPerson(payload) {
       record.organization,
       record.title,
       record.sentence_demand,
-      JSON.stringify(record.action_numbers)
+      JSON.stringify(record.action_numbers),
+      record.is_draft
     ]
   );
 

@@ -1,3 +1,9 @@
+function linkedProfileIds(entry, names, key) {
+  if (entry.personId) return [entry.personId];
+  const ids = names.get(key) || [];
+  return ids.length === 1 ? ids : [];
+}
+
 const caseSelect = document.getElementById("case-select");
 const eylemFilter = document.getElementById("eylem-filter");
 const nameSearch = document.getElementById("name-search");
@@ -556,7 +562,7 @@ function buildHierarchyGraph(caseData) {
       const x = rowStartX + index * xGap;
       const roleText = (person.role || "").split(",").map((r) => roleLabels[r.trim()] || r.trim()).filter(Boolean).join(" | ");
       const orgTitle = [person.organization, person.title].filter(Boolean).join(" · ");
-      const lines = [person.name, roleText, orgTitle].filter(Boolean).join("\n");
+      const lines = [person.name + (person.is_draft ? " · Taslak" : ""), roleText, orgTitle].filter(Boolean).join("\n");
       nodes.push({
         id: person.id,
         label: lines,
@@ -714,7 +720,7 @@ function addActionOverlayToHierarchyGraph(graph, caseData) {
       const entry = typeof mn === "string" ? { name: mn, role: "unknown" } : mn;
       const mentionedName = String(entry.name || "").toLowerCase().trim();
       if (!mentionedName) continue;
-      const matchedIds = nameToIds.get(mentionedName) || [];
+      const matchedIds = linkedProfileIds(entry, nameToIds, mentionedName);
       for (const toId of matchedIds) {
         if (!toId || toId === fromId || !peopleById.has(toId)) continue;
         const key = `mention:${fromId}->${toId}`;
@@ -822,7 +828,7 @@ function buildGraph(caseData) {
       const colorSet = roleColors[personRole] || roleColors.defendant;
       const node = {
         id: nodeId,
-        label: person.name,
+        label: person.name + (person.is_draft ? " · Taslak" : ""),
         shape: "circularImage",
         image: person.photo_url || fallbackImage,
         size: person.is_external ? 26 : 30,
@@ -856,7 +862,7 @@ function buildGraph(caseData) {
       if (!mentioned.length) continue;
       for (const mn of mentioned) {
         const mName = (typeof mn === "string" ? mn : mn.name).toLowerCase().trim();
-        const matchedIds = nameToIds.get(mName) || [];
+        const matchedIds = linkedProfileIds(mn, nameToIds, mName);
         if (!matchedIds.length) return true;
       }
     }
@@ -945,7 +951,7 @@ function buildGraph(caseData) {
       const colorSet = roleColors[personRole] || roleColors.defendant;
       const node = {
         id: nodeId,
-        label: person.name,
+        label: person.name + (person.is_draft ? " · Taslak" : ""),
         shape: "circularImage",
         image: person.photo_url || fallbackImage,
         size: sidePanel.nodeSize,
@@ -983,7 +989,7 @@ function buildGraph(caseData) {
       const colorSet = roleColors[personRole] || roleColors.defendant;
       const node = {
         id: nodeId,
-        label: person.name,
+        label: person.name + (person.is_draft ? " · Taslak" : ""),
         shape: "circularImage",
         image: person.photo_url || fallbackImage,
         size: person.is_external ? 26 : 30,
@@ -1149,7 +1155,7 @@ function buildGraph(caseData) {
       const lowerMentioned = entry.name.toLowerCase().trim();
       const mentionedRole = getPrimaryRole(entry);
       const mentionedRolesAll = getRoles(entry);
-      const matchedIds = nameToIds.get(lowerMentioned) || [];
+      const matchedIds = linkedProfileIds(entry, nameToIds, lowerMentioned);
 
       if (matchedIds.length) {
         for (const matchedId of matchedIds) {
@@ -1323,6 +1329,10 @@ function openPersonModal(person, preferredActionNum = "") {
       if (acc && typeof acc === "object") {
         return {
           no: acc.order || idx + 1,
+          law: acc.lawText || (acc.tckCodes || []).map(c => String(c).replace(/^TCK\s*/i, "")).join(", "),
+          actions: (acc.actionNums || []).join(", "),
+          mentions: acc.mentionedNames || [],
+          context: acc.defenseContext || "",
           title: acc.title || "",
           claim: acc.claim || "",
           evidence: acc.evidence || "",
@@ -1342,6 +1352,9 @@ function openPersonModal(person, preferredActionNum = "") {
     personActions.forEach((row) => {
       const payload = {
         title: String(row.title || "").trim(),
+        mentions: row.mentioned_names || [],
+        actions: row.action_num,
+        law: (row.tck_codes || []).join(", "),
         claim: String(row.claim || "").trim(),
         evidence: String(row.evidence || "").trim(),
         defense: String(row.defense || "").trim()
@@ -1362,9 +1375,13 @@ function openPersonModal(person, preferredActionNum = "") {
           <span>${escapeHtml(String(acc.no))}. Suçlama${acc.title ? ` — ${escapeHtml(acc.title)}` : ""}</span>
         </summary>
         <article class="action-card">
+          ${acc.actions ? `<p>Eylem: ${escapeHtml(acc.actions)}</p>` : ""}
+          ${acc.law ? `<p>Mevzuat: ${escapeHtml(/^TCK/i.test(acc.law) ? acc.law : "TCK " + acc.law)}</p>` : ""}
           <div class="action-section"><span class="action-label">İddia</span><p>${escapeHtml(acc.claim || "—")}</p></div>
           <div class="action-section"><span class="action-label">Delil</span><p>${escapeHtml(acc.evidence || "—")}</p></div>
           <div class="action-section"><span class="action-label">Savunma</span><p>${escapeHtml(acc.defense || "—")}</p></div>
+          ${acc.context ? `<p class="muted">Bağlam notu: ${escapeHtml(acc.context)}</p>` : ""}
+          ${acc.mentions?.length ? `<div class="action-section"><span class="action-label">Olayla Dahli Olanlar</span>${acc.mentions.map(m => `<p><strong>${escapeHtml(m.name || m)}</strong>${m.context ? ": " + escapeHtml(m.context) : ""}</p>`).join("")}</div>` : ""}
         </article>
       </details>
     `).join("")
@@ -1416,6 +1433,7 @@ function openPersonModal(person, preferredActionNum = "") {
         <img class="avatar lg" src="${escapeHtml(person.photo_url || fallbackImage)}" alt="profile" />
         <div>
           <p class="person-drawer-meta">${escapeHtml(person.organization || "")}</p>
+          ${person.is_draft ? '<span class="tag">Taslak</span>' : ""}
           <p class="person-drawer-meta">${escapeHtml(person.title || "")}</p>
           <p class="person-drawer-meta">${escapeHtml(roles || "")}</p>
           ${person.sentence_demand ? `<p class="tag">Talep: ${escapeHtml(person.sentence_demand)}</p>` : ""}
@@ -1424,6 +1442,7 @@ function openPersonModal(person, preferredActionNum = "") {
       </div>
       <details class="profile-collapse" open>
         <summary class="profile-collapse-summary"><span>Savcılık Suçlamaları (${profileAccusations.length})</span></summary>
+        ${person.charge ? `<p>${escapeHtml(person.charge)}</p>` : ""}
         <div class="person-actions-list">${accusationsHtml}</div>
       </details>
       <details class="profile-collapse" open>

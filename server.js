@@ -1,5 +1,6 @@
 import express from "express";
 import { editorialStore } from "./editorial-store.mjs";
+import { reprocessIbb, resolveMentions } from "./profile-review.mjs";
 import { analyzeDefense } from "./defense-analysis.mjs";
 import { caseStorage, indictmentStore, registerIndictments } from "./case-indictments.mjs";
 import fs from "fs";
@@ -3602,6 +3603,22 @@ app.put("/api/cases/:id", requireAuthApi, durable(async (req, res) => {
   }
 }));
 
+async function caseMembers(id) {
+  if (!id) return [];
+  return all("SELECT p.id,p.name,p.role FROM people p JOIN case_people cp ON cp.person_id=p.id WHERE cp.case_id=?", [id]);
+}
+
+async function profileCards(body, owner, defined) {
+  const members = await caseMembers(body.sourceCaseId);
+  const ownName = body.name?.trim().normalize("NFC").toLocaleLowerCase("tr");
+  return (Array.isArray(body.accusations) ? body.accusations : []).map(acc => ({
+    ...acc,
+    tckCodes: filterKnownTckCodes(acc.tckCodes, defined),
+    mentionedNames: body.sourceCaseId ? resolveMentions(acc.mentionedNames, members, owner)
+      .filter(m => m.personId || m.name.trim().normalize("NFC").toLocaleLowerCase("tr") !== ownName) : acc.mentionedNames
+  }));
+}
+
 // Keep unparsed text out of public people and case responses.
 async function saveProfileSource(personId, { sourceText, sourceCaseId }) {
   if (typeof sourceText !== "string" || !sourceText.trim()) return;
@@ -3627,6 +3644,7 @@ app.post("/api/people", requireAuthApi, durable(async (req, res) => {
     const definedTckCodes = await getDefinedTckCodeSet();
     const payload = {
       ...req.body,
+      accusations: await profileCards(req.body, null, definedTckCodes),
       tck_articles: filterKnownTckCodes(req.body.tck_articles, definedTckCodes)
     };
     const record = await createPerson(payload);
@@ -3648,10 +3666,7 @@ app.put("/api/people/:id", requireAuthApi, durable(async (req, res) => {
       ? filterKnownTckCodes(b.tck_articles, definedTckCodes)
       : parseJsonField(existing.tck_articles, []);
     const sanitizedAccusations = b.accusations !== undefined
-      ? (Array.isArray(b.accusations) ? b.accusations : []).map((acc) => ({
-          ...acc,
-          tckCodes: filterKnownTckCodes(acc?.tckCodes, definedTckCodes)
-        }))
+      ? await profileCards(b, existing.id, definedTckCodes)
       : parseJsonField(existing.accusations, []);
 
     await run(
@@ -3659,7 +3674,7 @@ app.put("/api/people/:id", requireAuthApi, durable(async (req, res) => {
         name = ?, role = ?, charge = ?, claim = ?, evidence = ?, photo_url = ?,
         tck_articles = ?, accusations = ?, evidence_items = ?, defense = ?,
         related_profiles = ?, hierarchy = ?, is_external = ?,
-        organization = ?, title = ?, sentence_demand = ?, action_numbers = ?
+        organization = ?, title = ?, sentence_demand = ?, action_numbers = ?, is_draft = ?
        WHERE id = ?`,
       [
         b.name ?? existing.name,
@@ -3679,6 +3694,7 @@ app.put("/api/people/:id", requireAuthApi, durable(async (req, res) => {
         b.title ?? existing.title,
         b.sentence_demand ?? existing.sentence_demand,
         JSON.stringify(b.action_numbers ?? parseJsonField(existing.action_numbers, [])),
+        b.is_draft === undefined ? existing.is_draft : Number(!!b.is_draft),
         req.params.id
       ]
     );
@@ -3721,6 +3737,8 @@ app.post("/api/actions", requireAuthApi, durable(async (req, res) => {
     const definedTckCodes = await getDefinedTckCodeSet();
     const payload = {
       ...req.body,
+      mentioned_names: resolveMentions(req.body.mentioned_names ?? req.body.mentionedNames,
+        await caseMembers(req.body.caseId || req.body.case_id), req.body.personId || req.body.person_id),
       tckCodes: filterKnownTckCodes(req.body.tckCodes, definedTckCodes)
     };
     const record = await createAction(payload);
@@ -4899,7 +4917,7 @@ app.use(express.static(path.join(__dirname, "public"), {
 const port = process.env.PORT || 5000;
 
 init()
-  .then(() => editorial?.restore())
+  .then(() => editorial?.restore(reprocessIbb))
   .then(async () => {
     if (!indictments) return;
     try {

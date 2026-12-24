@@ -1,3 +1,9 @@
+function linkedProfileIds(entry, names, key) {
+  if (entry.personId) return [entry.personId];
+  const ids = names.get(key) || [];
+  return ids.length === 1 ? ids : [];
+}
+
 const caseSelect = document.getElementById("case-select");
 const eylemFilter = document.getElementById("eylem-filter");
 const nameSearch = document.getElementById("name-search");
@@ -296,7 +302,7 @@ function buildGraph(caseData) {
       const colorSet = roleColors[personRole] || roleColors.defendant;
       const node = {
         id: nodeId,
-        label: person.name,
+        label: person.name + (person.is_draft ? " · Draft" : ""),
         shape: "circularImage",
         image: person.photo_url || fallbackImage,
         size: sidePanel.nodeSize,
@@ -332,7 +338,7 @@ function buildGraph(caseData) {
       const nodeId = `${person.id}:${article.code}`;
       const node = {
         id: nodeId,
-        label: person.name,
+        label: person.name + (person.is_draft ? " · Draft" : ""),
         shape: "circularImage",
         image: person.photo_url || fallbackImage,
         size: person.is_external ? 26 : 30,
@@ -434,7 +440,7 @@ function buildGraph(caseData) {
       const lowerMentioned = entry.name.toLowerCase().trim();
       const mentionedRole = getPrimaryRole(entry);
       const mentionedRolesAll = getRoles(entry);
-      const matchedIds = nameToIds.get(lowerMentioned) || [];
+      const matchedIds = linkedProfileIds(entry, nameToIds, lowerMentioned);
 
       if (matchedIds.length) {
         for (const matchedId of matchedIds) {
@@ -554,7 +560,7 @@ function openPersonModal(person) {
   personEditMode.style.display = "none";
   personEditBtn.textContent = "Edit";
 
-  personName.textContent = person.name || "";
+  personName.textContent = person.name + (person.is_draft ? " · Draft" : "") || "";
   personOrg.textContent = person.organization || "";
   personTitle.textContent = person.title || "";
   const roles = (person.role || "").split(",").map(r => r.trim()).filter(Boolean);
@@ -680,7 +686,7 @@ function openPersonModal(person) {
     const mentionedNames = action.mentioned_names || [];
     for (const mn of mentionedNames) {
       const entry = typeof mn === "string" ? { name: mn, role: "unknown" } : mn;
-      if (entry.name.toLowerCase().trim() === lowerPersonName) {
+      if (entry.personId ? entry.personId === person.id : entry.name.toLowerCase().trim() === lowerPersonName) {
         const parentPerson = people.find(p => p.id === action.person_id);
         mentionedInActions.push({
           personName: parentPerson ? parentPerson.name : "—",

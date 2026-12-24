@@ -39,7 +39,7 @@ test("generated profile fields, save feedback and retry without duplicate creati
       if(fail && path==="/api/actions")return route.fulfill({status:500,json:{}});
       return route.fulfill({json:{id:"p"}});
     }
-    if(!/^\/(admin\/(index.html|admin.js|admin.css|share.mjs|defense.mjs|analysis-text.mjs|notebook-prompts.mjs)|timeline.js)$/.test(path))return route.abort();
+    if(!/^\/(admin\/(index.html|admin.js|profile-law.js|admin.css|share.mjs|defense.mjs|analysis-text.mjs|notebook-prompts.mjs)|timeline.js)$/.test(path))return route.abort();
     return route.fulfill({path:new URL("../public"+path,import.meta.url).pathname});
   });
   await page.goto("https://test.invalid/admin/index.html");
