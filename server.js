@@ -1,4 +1,5 @@
 import express from "express";
+import { editorialStore } from "./editorial-store.mjs";
 import { analyzeDefense } from "./defense-analysis.mjs";
 import { caseStorage, indictmentStore, registerIndictments } from "./case-indictments.mjs";
 import fs from "fs";
@@ -74,6 +75,9 @@ const HF_SPLIT = process.env.HF_DATASET_SPLIT || "train";
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_READ_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "";
 const SUPABASE_WRITE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const editorial = process.env.RENDER_SERVICE_ID === "srv-d8ue8me7r5hc73fck3n0" || process.env.EDITORIAL_STORE === "supabase"
+  ? editorialStore({ all, run, url: SUPABASE_URL, key: SUPABASE_WRITE_KEY }) : null;
+const durable = handler => editorial ? editorial.wrap(handler) : handler;
 const storageClient = caseStorage(SUPABASE_URL, SUPABASE_WRITE_KEY);
 const indictments = storageClient && AUTH_SECRET !== "change-this-secret" && ADMIN_PASSWORD !== "admin135"
   ? indictmentStore(storageClient) : null;
@@ -3546,7 +3550,7 @@ app.get("/api/people", async (req, res) => {
   }
 });
 
-app.post("/api/people/find-or-create", requireAuthApi, async (req, res) => {
+app.post("/api/people/find-or-create", requireAuthApi, durable(async (req, res) => {
   try {
     const definedTckCodes = await getDefinedTckCodeSet();
     const { name, role, caseId } = req.body;
@@ -3572,9 +3576,9 @@ app.post("/api/people/find-or-create", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Kişi oluşturulamadı." });
   }
-});
+}));
 
-app.post("/api/cases", requireAuthApi, async (req, res) => {
+app.post("/api/cases", requireAuthApi, durable(async (req, res) => {
   try {
     if (!req.body.title) return res.status(400).json({ error: "Title is required." });
     const record = await createCase(req.body);
@@ -3582,9 +3586,9 @@ app.post("/api/cases", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Failed to create case." });
   }
-});
+}));
 
-app.put("/api/cases/:id", requireAuthApi, async (req, res) => {
+app.put("/api/cases/:id", requireAuthApi, durable(async (req, res) => {
   try {
     const updated = await updateCase(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: "Case not found." });
@@ -3596,9 +3600,9 @@ app.put("/api/cases/:id", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Dava güncellenemedi." });
   }
-});
+}));
 
-app.post("/api/people", requireAuthApi, async (req, res) => {
+app.post("/api/people", requireAuthApi, durable(async (req, res) => {
   try {
     if (!req.body.name) return res.status(400).json({ error: "Name is required." });
     const definedTckCodes = await getDefinedTckCodeSet();
@@ -3611,9 +3615,9 @@ app.post("/api/people", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Failed to create person." });
   }
-});
+}));
 
-app.put("/api/people/:id", requireAuthApi, async (req, res) => {
+app.put("/api/people/:id", requireAuthApi, durable(async (req, res) => {
   try {
     const existing = await get("SELECT * FROM people WHERE id = ?", [req.params.id]);
     if (!existing) return res.status(404).json({ error: "Person not found." });
@@ -3676,9 +3680,9 @@ app.put("/api/people/:id", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Profil güncellenemedi." });
   }
-});
+}));
 
-app.post("/api/case-people", requireAuthApi, async (req, res) => {
+app.post("/api/case-people", requireAuthApi, durable(async (req, res) => {
   try {
     const { caseId, personId, relationship } = req.body;
     if (!caseId || !personId) {
@@ -3689,9 +3693,9 @@ app.post("/api/case-people", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Failed to link person." });
   }
-});
+}));
 
-app.post("/api/actions", requireAuthApi, async (req, res) => {
+app.post("/api/actions", requireAuthApi, durable(async (req, res) => {
   try {
     const definedTckCodes = await getDefinedTckCodeSet();
     const payload = {
@@ -3703,9 +3707,9 @@ app.post("/api/actions", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Eylem kaydedilemedi." });
   }
-});
+}));
 
-app.delete("/api/actions", requireAuthApi, async (req, res) => {
+app.delete("/api/actions", requireAuthApi, durable(async (req, res) => {
   try {
     const { caseId, personId } = req.query;
     if (caseId && personId) {
@@ -3719,9 +3723,9 @@ app.delete("/api/actions", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Eylemler silinemedi." });
   }
-});
+}));
 
-app.delete("/api/actions/by-eylem", requireAuthApi, async (req, res) => {
+app.delete("/api/actions/by-eylem", requireAuthApi, durable(async (req, res) => {
   try {
     const { caseId, actionNum } = req.query;
     if (!caseId || !actionNum) {
@@ -3732,7 +3736,7 @@ app.delete("/api/actions/by-eylem", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Eylem kayıtları silinemedi." });
   }
-});
+}));
 
 app.get("/api/actions", async (req, res) => {
   try {
@@ -3778,7 +3782,7 @@ app.get("/api/eylem-summaries", async (req, res) => {
   }
 });
 
-app.post("/api/eylem-summaries", requireAuthApi, async (req, res) => {
+app.post("/api/eylem-summaries", requireAuthApi, durable(async (req, res) => {
   try {
     const { caseId, eylemNum, summary } = req.body;
     if (!caseId || !eylemNum) return res.status(400).json({ error: "caseId ve eylemNum gerekli." });
@@ -3787,9 +3791,9 @@ app.post("/api/eylem-summaries", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Eylem özeti kaydedilemedi." });
   }
-});
+}));
 
-app.post("/api/eylem-summaries/bulk", requireAuthApi, async (req, res) => {
+app.post("/api/eylem-summaries/bulk", requireAuthApi, durable(async (req, res) => {
   try {
     const { caseId, summaries } = req.body;
     if (!caseId || !Array.isArray(summaries)) return res.status(400).json({ error: "caseId ve summaries dizisi gerekli." });
@@ -3802,9 +3806,9 @@ app.post("/api/eylem-summaries/bulk", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Eylem özetleri kaydedilemedi." });
   }
-});
+}));
 
-app.delete("/api/eylem/:caseId/:eylemNum", requireAuthApi, async (req, res) => {
+app.delete("/api/eylem/:caseId/:eylemNum", requireAuthApi, durable(async (req, res) => {
   try {
     const { caseId, eylemNum } = req.params;
     if (!caseId || !eylemNum) return res.status(400).json({ error: "caseId ve eylemNum gerekli." });
@@ -3814,7 +3818,7 @@ app.delete("/api/eylem/:caseId/:eylemNum", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Eylem silinemedi." });
   }
-});
+}));
 
 app.get("/api/graph", async (req, res) => {
   try {
@@ -4779,7 +4783,7 @@ app.get("/api/officials/:id", async (req, res) => {
   }
 });
 
-app.post("/api/officials", requireAuthApi, async (req, res) => {
+app.post("/api/officials", requireAuthApi, durable(async (req, res) => {
   try {
     if (!req.body.name) return res.status(400).json({ error: "İsim gerekli." });
     const record = await createOfficial(req.body);
@@ -4787,9 +4791,9 @@ app.post("/api/officials", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Görevli kaydedilemedi." });
   }
-});
+}));
 
-app.post("/api/case-officials", requireAuthApi, async (req, res) => {
+app.post("/api/case-officials", requireAuthApi, durable(async (req, res) => {
   try {
     const { caseId, officialId, roleInCase } = req.body;
     if (!caseId || !officialId) return res.status(400).json({ error: "caseId ve officialId gerekli." });
@@ -4798,7 +4802,7 @@ app.post("/api/case-officials", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Görevli bağlanamadı." });
   }
-});
+}));
 
 app.get("/admin", (req, res) => {
   if (!isAuthed(req)) return res.redirect("/admin/login.html");
@@ -4837,7 +4841,7 @@ app.use("/admin", requireAuthPage, express.static(path.join(__dirname, "public",
   }
 }));
 
-app.delete("/api/cases/:id", requireAuthApi, async (req, res) => {
+app.delete("/api/cases/:id", requireAuthApi, durable(async (req, res) => {
   try {
     if (indictments && await get("SELECT id FROM cases WHERE id = ?", [req.params.id])) {
       await indictments.remove(req.params.id);
@@ -4850,9 +4854,9 @@ app.delete("/api/cases/:id", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Dava silinemedi." });
   }
-});
+}));
 
-app.delete("/api/people/:id", requireAuthApi, async (req, res) => {
+app.delete("/api/people/:id", requireAuthApi, durable(async (req, res) => {
   try {
     await run("DELETE FROM actions WHERE person_id = ?", [req.params.id]);
     await run("DELETE FROM case_people WHERE person_id = ?", [req.params.id]);
@@ -4861,7 +4865,7 @@ app.delete("/api/people/:id", requireAuthApi, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Kişi silinemedi." });
   }
-});
+}));
 
 app.use(express.static(path.join(__dirname, "public"), {
   setHeaders: (res) => {
@@ -4872,6 +4876,7 @@ app.use(express.static(path.join(__dirname, "public"), {
 const port = process.env.PORT || 5000;
 
 init()
+  .then(() => editorial?.restore())
   .then(async () => {
     if (!indictments) return;
     try {
