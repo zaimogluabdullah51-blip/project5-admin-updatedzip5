@@ -911,7 +911,7 @@ async function editProfile(p) {
   try {
     const caseId = activeCaseSelect.value;
     const [actionsRes, sourceRes] = await Promise.all([
-      fetch(`/api/actions?personId=${p.id}${caseId ? '&caseId=' + caseId : ''}`),
+      fetch(`/api/admin/actions?personId=${p.id}${caseId ? '&caseId=' + caseId : ''}`),
       fetch(`/api/admin/profile-source/${encodeURIComponent(p.id)}?caseId=${encodeURIComponent(caseId)}`, { cache: "no-store" })
     ]);
     if (!sourceRes.ok || !actionsRes.ok) throw Error("Profile load failed");
@@ -1030,7 +1030,7 @@ function renderFilteredProfiles(casePeople) {
 
 async function loadServerCases() {
   try {
-    const res = await fetch("/api/cases");
+    const res = await fetch("/api/admin/cases");
     if (res.ok) return await res.json();
   } catch (e) {}
   return [];
@@ -1038,7 +1038,7 @@ async function loadServerCases() {
 
 async function loadServerPeople() {
   try {
-    const res = await fetch("/api/people");
+    const res = await fetch("/api/admin/people");
     if (res.ok) return await res.json();
   } catch (e) {}
   return [];
@@ -1047,7 +1047,7 @@ async function loadServerPeople() {
 async function loadCasePeople(caseId) {
   if (!caseId) return [];
   try {
-    const res = await fetch(`/api/cases/${caseId}`);
+    const res = await fetch(`/api/admin/cases/${caseId}`);
     if (res.ok) {
       const data = await res.json();
       return data.people || [];
@@ -1403,7 +1403,7 @@ async function loadTimelineEditor(caseId) {
     return;
   }
   try {
-    const res = await fetch(`/api/cases/${caseId}`);
+    const res = await fetch(`/api/admin/cases/${caseId}`);
     if (!res.ok) throw new Error("load-failed");
     const caseData = await res.json();
     const config = timelineUtils.coerceTimelineConfig(caseData.timeline_data || {});
@@ -3190,7 +3190,7 @@ async function loadEylemEditorList(caseId) {
   try {
     const [sumRes, actRes] = await Promise.all([
       fetch(`/api/eylem-summaries?caseId=${caseId}`),
-      fetch(`/api/actions?caseId=${caseId}`)
+      fetch(`/api/admin/actions?caseId=${caseId}`)
     ]);
     summaries = await sumRes.json();
     actions = await actRes.json();
@@ -3237,7 +3237,7 @@ async function openEylemEditor(num) {
   try {
     const [sumRes, actRes] = await Promise.all([
       fetch(`/api/eylem-summaries?caseId=${currentEylemCaseId}`),
-      fetch(`/api/actions?caseId=${currentEylemCaseId}`)
+      fetch(`/api/admin/actions?caseId=${currentEylemCaseId}`)
     ]);
     summaries = await sumRes.json();
     actions = await actRes.json();

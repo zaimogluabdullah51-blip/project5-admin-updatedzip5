@@ -83,8 +83,8 @@ function renderLists() {
 }
 
 async function loadData() {
-  cases = await fetchJSON("/api/cases");
-  people = await fetchJSON("/api/people");
+  cases = await fetchJSON("/api/admin/cases");
+  people = await fetchJSON("/api/admin/people");
   fillSelect(caseSelect, cases, "title");
   fillSelect(linkCase, cases, "title");
   fillSelect(linkPerson, people, "name");

@@ -384,7 +384,7 @@ function signToken(value) {
 function verifyToken(token) {
   if (!token) return false;
   const [value, signature] = token.split(".");
-  if (!value || !signature) return false;
+  if (value !== "admin" || !/^[a-f0-9]{64}$/.test(signature || "")) return false;
   const expected = crypto
     .createHmac("sha256", AUTH_SECRET)
     .update(value)
@@ -393,8 +393,17 @@ function verifyToken(token) {
 }
 
 function isAuthed(req) {
-  const cookies = parseCookies(req.headers.cookie || "");
-  return verifyToken(cookies[AUTH_COOKIE]);
+  if (!adminConfigured()) return false;
+  try {
+    return verifyToken(parseCookies(req.headers.cookie || "")[AUTH_COOKIE]);
+  } catch {
+    return false;
+  }
+}
+
+function adminConfigured() {
+  return !(process.env.RENDER_SERVICE_ID || process.env.RENDER === "true" || process.env.NODE_ENV === "production")
+    || (AUTH_SECRET !== "change-this-secret" && ADMIN_PASSWORD !== "admin135");
 }
 
 function requireAuthApi(req, res, next) {
@@ -3429,6 +3438,7 @@ app.get("/api/health", (req, res) => {
 });
 
 app.post("/api/login", (req, res) => {
+  if (!adminConfigured()) return res.sendStatus(503);
   const { username, password } = req.body || {};
   if (username !== ADMIN_USER || password !== ADMIN_PASSWORD) {
     return res.status(401).json({ error: "Invalid credentials" });
@@ -3450,15 +3460,57 @@ app.get("/api/me", (req, res) => {
   res.json({ authed: isAuthed(req) });
 });
 
-app.get("/api/cases", async (req, res) => {
+// Public pages must never include drafts, even with an editor's session cookie.
+app.use("/api/admin", (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
+function editorialRead(path, handler) {
+  app.get("/api/" + path, (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return handler(req, res, false);
+  });
+  app.get("/api/admin/" + path, requireAuthApi, (req, res) => handler(req, res, true));
+}
+
+const published = "COALESCE(p.is_draft, 0) = 0";
+const publishedOwner = "EXISTS (SELECT 1 FROM people p WHERE p.id = actions.person_id AND " + published + ")";
+
+function visibleReferences(rows) {
+  const ids = new Set(rows.map(p => p.id));
+  const names = new Set(rows.map(p => p.name.trim().toLocaleLowerCase("tr")));
+  return values => {
+    const items = Array.isArray(values) ? values : typeof values === "string" ? values.split(",") : [];
+    return items.filter(item => {
+      if (item?.personId || item?.id) return ids.has(item.personId || item.id);
+      const ref = String(item?.name || item || "").trim();
+      return ids.has(ref) || names.has(ref.toLocaleLowerCase("tr"));
+    });
+  };
+}
+
+function publicPeople(rows, refs) {
+  return rows.map(p => ({
+    ...p,
+    related_profiles: refs(p.related_profiles),
+    hierarchy: {
+      superiors: refs(p.hierarchy?.superiors),
+      subordinates: refs(p.hierarchy?.subordinates)
+    },
+    accusations: p.accusations.map(a => ({...a, mentionedNames: refs(a.mentionedNames)}))
+  }));
+}
+
+editorialRead("cases", async (req, res, admin) => {
   try {
     const definedTckCodes = await getDefinedTckCodeSet();
     const rows = await all(
       `SELECT c.*,
-              SUM(CASE WHEN p.is_external IS NULL OR p.is_external = 0 THEN 1 ELSE 0 END) as defendantCount
+              SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(p.is_external, 0) = 0 THEN 1 ELSE 0 END) as defendantCount
        FROM cases c
        LEFT JOIN case_people cp ON cp.case_id = c.id
-       LEFT JOIN people p ON p.id = cp.person_id
+       LEFT JOIN people p ON p.id = cp.person_id ${admin ? "" : "AND " + published}
        GROUP BY c.id
        ORDER BY date DESC, title ASC`
     );
@@ -3474,7 +3526,7 @@ app.get("/api/cases", async (req, res) => {
   }
 });
 
-app.get("/api/cases/:id", async (req, res) => {
+editorialRead("cases/:id", async (req, res, admin) => {
   try {
     const definedTckCodes = await getDefinedTckCodeSet();
     const caseRow = await get("SELECT * FROM cases WHERE id = ?", [req.params.id]);
@@ -3485,6 +3537,7 @@ app.get("/api/cases/:id", async (req, res) => {
        FROM case_people cp
        JOIN people p ON p.id = cp.person_id
        WHERE cp.case_id = ?
+       ${admin ? "" : "AND " + published}
        ORDER BY p.name ASC`,
       [req.params.id]
     );
@@ -3508,10 +3561,12 @@ app.get("/api/cases/:id", async (req, res) => {
       "SELECT * FROM actions WHERE case_id = ? ORDER BY action_num ASC",
       [req.params.id]
     );
-    const mappedActions = actions.map((a) => ({
+    const ids = new Set(people.map(p => p.id));
+    const refs = admin ? values => values : visibleReferences(people);
+    const mappedActions = actions.filter(a => admin || ids.has(a.person_id)).map((a) => ({
       ...a,
       tck_codes: filterKnownTckCodes(parseJsonField(a.tck_codes, []), definedTckCodes),
-      mentioned_names: parseJsonField(a.mentioned_names, [])
+      mentioned_names: refs(parseJsonField(a.mentioned_names, []))
     }));
 
     res.json({
@@ -3519,7 +3574,7 @@ app.get("/api/cases/:id", async (req, res) => {
       tck_articles: filterKnownTckCodes(parseJsonField(caseRow.tck_articles, []), definedTckCodes),
       timeline_data: parseJsonField(caseRow.timeline_data, { enabled: false, transitionYear: 2016, events: [] }),
       hearing_count: caseRow.hearing_count || 0,
-      people: mappedPeople,
+      people: admin ? mappedPeople : publicPeople(mappedPeople, refs),
       actions: mappedActions
     });
   } catch (err) {
@@ -3527,10 +3582,10 @@ app.get("/api/cases/:id", async (req, res) => {
   }
 });
 
-app.get("/api/people", async (req, res) => {
+editorialRead("people", async (req, res, admin) => {
   try {
     const definedTckCodes = await getDefinedTckCodeSet();
-    const rows = await all("SELECT * FROM people ORDER BY name ASC");
+    const rows = await all("SELECT * FROM people p " + (admin ? "" : "WHERE " + published) + " ORDER BY name ASC");
     const mapped = rows.map((person) => ({
       ...person,
       tck_articles: filterKnownTckCodes(parseJsonField(person.tck_articles, []), definedTckCodes),
@@ -3545,7 +3600,7 @@ app.get("/api/people", async (req, res) => {
       action_numbers: parseJsonField(person.action_numbers, []),
       is_external: !!person.is_external
     }));
-    res.json(mapped);
+    res.json(admin ? mapped : publicPeople(mapped, visibleReferences(rows)));
   } catch (err) {
     res.status(500).json({ error: "Failed to load people." });
   }
@@ -3777,32 +3832,23 @@ app.delete("/api/actions/by-eylem", requireAuthApi, durable(async (req, res) => 
   }
 }));
 
-app.get("/api/actions", async (req, res) => {
+editorialRead("actions", async (req, res, admin) => {
   try {
     const definedTckCodes = await getDefinedTckCodeSet();
-    let rows;
-    if (req.query.caseId && req.query.personId) {
-      rows = await all(
-        "SELECT * FROM actions WHERE case_id = ? AND person_id = ? ORDER BY action_num ASC",
-        [req.query.caseId, req.query.personId]
-      );
-    } else if (req.query.caseId) {
-      rows = await all(
-        "SELECT * FROM actions WHERE case_id = ? ORDER BY action_num ASC",
-        [req.query.caseId]
-      );
-    } else if (req.query.personId) {
-      rows = await all(
-        "SELECT * FROM actions WHERE person_id = ? ORDER BY action_num ASC",
-        [req.query.personId]
-      );
-    } else {
-      rows = await all("SELECT * FROM actions ORDER BY action_num ASC");
+    const filters = admin ? [] : [publishedOwner];
+    const args = [];
+    for (const [key, column] of [["caseId", "case_id"], ["personId", "person_id"]]) {
+      if (!req.query[key]) continue;
+      filters.push(column + " = ?");
+      args.push(req.query[key]);
     }
+    const where = filters.length ? " WHERE " + filters.join(" AND ") : "";
+    const rows = await all("SELECT * FROM actions" + where + " ORDER BY action_num ASC", args);
+    const refs = admin ? values => values : visibleReferences(await all("SELECT id, name FROM people p WHERE " + published));
     const mapped = rows.map((r) => ({
       ...r,
       tck_codes: filterKnownTckCodes(parseJsonField(r.tck_codes, []), definedTckCodes),
-      mentioned_names: parseJsonField(r.mentioned_names, [])
+      mentioned_names: refs(parseJsonField(r.mentioned_names, []))
     }));
     res.json(mapped);
   } catch (err) {
@@ -3860,13 +3906,14 @@ app.delete("/api/eylem/:caseId/:eylemNum", requireAuthApi, durable(async (req, r
 }));
 
 app.get("/api/graph", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const scope = req.query.scope || "all";
     const caseId = req.query.caseId || "";
     const incident = req.query.incident || "";
     const dossier = req.query.dossier || "";
 
-    const people = await all("SELECT * FROM people ORDER BY name ASC");
+    const people = await all("SELECT * FROM people p WHERE " + published + " ORDER BY name ASC");
     const casePeople = await all(
       `SELECT cp.person_id, cp.case_id, c.incident, c.dossier
        FROM case_people cp
@@ -3882,6 +3929,7 @@ app.get("/api/graph", async (req, res) => {
     };
 
     for (const row of casePeople) {
+      if (!peopleById.has(row.person_id)) continue;
       if (!groups.case.has(row.case_id)) groups.case.set(row.case_id, new Set());
       groups.case.get(row.case_id).add(row.person_id);
 
@@ -3949,10 +3997,11 @@ app.get("/api/graph", async (req, res) => {
 });
 
 app.get("/api/tck-summary", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const definitions = await all("SELECT code FROM tck_definitions ORDER BY code ASC");
-    const actions = await all("SELECT * FROM actions ORDER BY action_num ASC");
-    const people = await all("SELECT * FROM people ORDER BY name ASC");
+    const actions = await all("SELECT * FROM actions WHERE " + publishedOwner + " ORDER BY action_num ASC");
+    const people = await all("SELECT * FROM people p WHERE " + published + " ORDER BY name ASC");
     const casePeople = await all("SELECT * FROM case_people");
     const cases = await all("SELECT id, title FROM cases");
 
